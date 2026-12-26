@@ -3,7 +3,7 @@
 **Project:** Temporal SCMVC — P2
 **Author:** Fahad Ali Abbasi
 **Supervisor:** Yllka Velaj
-**Status:** Window overlap and subject coverage checked for all four datasets. Baseline starts verified against subject files for MHEALTH and PAMAP2. Cross-view synchronization remains open.
+**Status:** Window overlap and subject coverage checked for all four datasets. Baseline starts verified against subject files for MHEALTH and PAMAP2. The seed 42 baseline views matched the source rows for HAR, MHEALTH and PAMAP2. Physical synchronization across WISDM devices remains unverified.
 **Overlap revision:** 26 December 2026
 
 ---
@@ -119,6 +119,21 @@ consistently across seeds:
 These historical scores cannot establish whether the sensors started recording simultaneously.
 
 ---
+
+### A.5 Checking sampled views against source rows
+
+We drew 5,000 windows without replacement from each baseline pool with seed 42. For HAR train we stacked the same rows from all nine signal files. For MHEALTH we counted starts across the concatenated activity-filtered rows. For PAMAP2 we restarted the count in each subject file.
+
+The saved sample indices, subject IDs, window starts and labels matched the reconstruction exactly. All 24,510,000 standardized values were finite and agreed with the reference arrays at relative tolerance 1e-5 and absolute tolerance 1e-6. See [counts by dataset](experiments/view_pairing.csv).
+
+This checks whether the loaders preserve source row correspondence for this draw. It does not test physical sensor timing, other seeds or the interpolated PAMAP2 condition. The [WISDM timing audit](experiments/wisdm_timing.md) covers the separate phone and watch streams.
+
+To reproduce from the repository root, run
+
+```bash
+python temporal_scmvc/verify_view_pairing.py > /tmp/view_pairing.csv &&
+diff -u docs/experiments/view_pairing.csv /tmp/view_pairing.csv
+```
 
 ## Part B — Window overlap
 

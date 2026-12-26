@@ -5,6 +5,7 @@ import sys
 from contextlib import redirect_stdout
 from itertools import permutations
 from tempfile import TemporaryDirectory
+from unittest import TestCase
 from unittest.mock import patch
 
 import numpy as np
@@ -101,6 +102,28 @@ def run(seed, out, data):
     return predictions
 
 
+def check_failures(data):
+    case = TestCase()
+
+    def evaluate(rows):
+        return metric.valid(Probe(), "cpu", rows, 2, 18, 3, return_ari=True)
+
+    for target in ("KMeans.fit_predict", "clustering_metrics"):
+        with patch("metric." + target, side_effect=RuntimeError("audit probe")):
+            with case.assertRaisesRegex(RuntimeError, "audit probe"):
+                evaluate(data)
+    with patch.object(metric, "clustering_metrics", return_value=(np.nan, 0, 0, 0)):
+        with case.assertRaisesRegex(ValueError, "non-finite clustering score"):
+            evaluate(data)
+    collapsed = [([xs[0], data[0][0][1]], y, i) for xs, y, i in data]
+    with case.assertRaisesRegex(ValueError, "identical"):
+        evaluate(collapsed)
+    corrupt = list(data)
+    corrupt[0] = ([data[0][0][0], np.array([np.nan, 0, 0])], 2, 0)
+    with case.assertRaisesRegex(ValueError, "non-finite evaluation features"):
+        evaluate(corrupt)
+
+
 def main():
     check_accuracy()
     print("ACC matched exhaustive assignment in 160 cases", file=sys.stderr)
@@ -116,15 +139,8 @@ def main():
             np.testing.assert_array_equal(*repeats)
             rows.append([seed, sklearn.__version__, torch.__version__, "k-means++",
                          10, "lloyd", 2, 2, 2])
-        # Keep the failure probe out of the results CSV.
-        with patch.object(metric, "KMeans", side_effect=RuntimeError("audit probe")):
-            try:
-                scores = metric.valid(Probe(), "cpu", data, 2, 18, 3, return_ari=True)
-            except RuntimeError as error:
-                require("audit probe" in str(error), "Unexpected exception")
-                print("Forced evaluation failure raised an error.")
-            else:
-                print("Forced evaluation failure returned", scores)
+        check_failures(data)
+        print("Evaluation errors propagated. Invalid embeddings and scores rejected.")
     writer = csv.writer(sys.stdout, lineterminator="\n")
     writer.writerow(["seed", "sklearn", "torch", "init", "n_init", "algorithm",
                      "repeats", "reported_epoch", "checkpoint_epoch"])

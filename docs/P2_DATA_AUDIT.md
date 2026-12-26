@@ -3,9 +3,8 @@
 **Project:** Temporal SCMVC — P2
 **Author:** Fahad Ali Abbasi
 **Supervisor:** Yllka Velaj
-**Status:** All sections (A–E) complete..
-**Last updated:** October 26, 2026
-**Last updated:** _(fill in date)_
+**Status:** Historical audit with a revised HAR overlap analysis. Other controlled-run checks are pending.
+**HAR revision:** 26 December 2026
 
 ---
 
@@ -20,10 +19,7 @@ provided by the supervisor before any new modeling work:
 4. Confirm ACC implementation and k-means initialization.
 5. Document parameter counts for TCN and LSTM.
 
-Every claim below is backed by an artifact committed to this repository
-(`p2_results/indices/*.npz`) and by scripts that can be re-run from scratch.
-
----
+Parts A, C, D and E describe the historical runs. Part B includes the new HAR train audit for seeds 42–46.
 
 ## Part A — Saved preprocessing indices
 
@@ -34,14 +30,14 @@ For each of the 4 datasets × 3 seeds (0, 1, 2), a `.npz` file is written to
 
 | Key | Type | Meaning |
 |---|---|---|
-| `window_starts` | int64 array | Raw-sample offset where each sampled window begins, in the same units as the raw signal |
+| `window_starts` | int64 array | Dataset-specific position. HAR uses a synthetic row offset. See Part B. |
 | `subject_ids` | int64 array | Subject identifier for each sampled window |
 | `sampled_indices` | int64 array | Positions of the sampled windows in the pre-sampling window pool |
 | `window_length` | int | Samples per window |
 | `stride` | int | Number of samples the window advances between consecutive windows |
 | `extra` | dict | Dataset-specific metadata (view_mode, label_map, resample_hz, etc.) |
 
-Saving these makes the exact preprocessing deterministic: any reviewer can
+These fields identify selections given the same source files, preprocessing and pool order.
 re-run a seed and get byte-identical inputs.
 
 ### A.2 How each loader was modified
@@ -54,7 +50,7 @@ was extended to:
    - MHEALTH: parsed from the log filename (`mHealth_subjectN.log`).
    - PAMAP2: parsed from the protocol filename (`subject10X.dat`).
    - WISDM: taken from the first column of every raw row (already present).
-2. **Record real window start positions** in the raw signal.
+2. **Record window positions** in loader-specific coordinates.
 3. **Preserve subject purity per window** where relevant (MHEALTH, PAMAP2, WISDM):
    no window straddles a subject boundary.
 4. **Call `save_window_indices`** once per `(dataset, seed)` after sampling.
@@ -67,7 +63,7 @@ A shared helper `temporal_scmvc/save_indices.py` writes the `.npz` files.
 
 | Dataset | Raw windows after filtering | Sampled | Sampled % | Subjects in sample | Window length | Stride | Start-position semantics |
 |---|---|---|---|---|---|---|---|
-| HAR | ~10,299 (train + test) | 5,000 | ~48.5% | 21 of 30 | 128 | 128 | raw sample offset = row × 128 |
+| HAR | 7,352 train + 2,947 test | 5,000 | split dependent | 21 sampled | 128 | 64 nominal | synthetic row × 128, not a timestamp |
 | MHEALTH | 13,492 | 5,000 | 37.1% | 10 of 10 | 50 | 25 | raw row index in concatenated stream |
 | PAMAP2 | 77,506 | 5,000 | 6.4% | 9 of 9 | 50 | 25 | raw row index within each `.dat` file |
 | WISDM | 5,755 (post-resample) | 5,000 | 86.9% | 19 of 51+ | 200 | 200 | index on the 20 Hz resampled grid |
@@ -124,66 +120,27 @@ The improvement is small in absolute terms but is now methodologically sound.
 
 ---
 
-## Part B — Overlapping windows
+## Part B — Window overlap
 
-### B.1 Definition
+### B.1 Nominal overlap and recorded positions
 
-Two windows overlap if they share at least one raw sample. Given `window_length`
-and `stride`:
+The [HAR source](https://archive.ics.uci.edu/dataset/240/human+activity+recognition+using+smartphones) describes 128 readings per window and 50% overlap. The loader stores row number times 128 as a synthetic offset. The legacy verify_overlap.py uses the stored stride and pools starts across streams. Its HAR value of 0% is an artifact of that encoding. Do not infer raw timing from these offsets.
 
-```
-overlap_fraction = 1 - stride / window_length
-```
+MHEALTH and PAMAP2 advance 25 rows for a 50-row window in filtered data. WISDM advances 200 rows per 200-row window within each subject/activity grid. These are construction settings. The fraction of selected windows with a matching neighbor requires a separate measurement.
 
-### B.2 Verified results
+### B.2 HAR train sample audit
 
-Empirically confirmed by `temporal_scmvc/verify_overlap.py`, which reads the
-saved `.npz` files and checks the actual spacing between consecutive
-`window_starts`:
+Compare the last 64 readings of each original row with the first 64 of its immediate successor across all nine channels within the same subject. Require every value to match under NumPy isclose (rtol 1e-5, atol 1e-8). Keep a pair only when both rows survive random sampling without replacement. Count each endpoint once even when both neighbors match. Neither sampling nor matching requires activity labels.
 
-| Dataset | Window length | Stride | Overlap | min_gap | max_gap |
-|---|---|---|---|---|---|
-| HAR | 128 | 128 | 0.0% | 128 | 128 |
-| MHEALTH | 50 | 25 | 50.0% | 25 | 50 |
-| PAMAP2 | 50 | 25 | 50.0% | 25 | 50 |
-| WISDM | 200 | 200 | 0.0% | 200 | 200 |
+The local run found 6,752 pairs among 7,352 training rows. Each of five 5,000-row samples covered 21 subjects. Across seeds 42–46, the mean number of retained pairs was 3,119.4. The mean fraction of windows with at least one match was 85.96% (sample SD 0.63 percentage points, range 85.38–86.84%).
 
-`min_gap` and `max_gap` are the smallest and largest gaps between consecutive
-sampled window starts within a subject stream. They match the expected stride
-exactly, confirming that:
+[Per-seed counts from the local run](experiments/har_overlap.csv). Reproduce from the repository root with the UCI HAR files installed.
 
-- HAR and WISDM use non-overlapping windows.
-- MHEALTH and PAMAP2 use 50 % overlapping windows (stride = window_length / 2).
-
-### B.3 Consequence of overlapping windows
-
-For MHEALTH and PAMAP2, adjacent windows share half their samples. This means:
-
-- The **effective independent sample count** is roughly half the window count.
-  5,000 windows ≈ 2,500 independent observations in terms of information content.
-- Adjacent windows are **statistically dependent**; standard i.i.d. assumptions
-  do not strictly hold.
-- Performance metrics from these datasets are **not directly comparable** to
-  those from HAR/WISDM on a per-window basis.
-
-This does **not** invalidate the experiments, but it must be reported in the
-paper's limitations.
-
-### B.4 HAR start-position semantics fix
-
-During Part B, we noticed that HAR was saving `window_starts` as the row index
-into the UCI pre-windowed tensor, while other datasets saved raw-sample offsets.
-The two are not comparable.
-
-The HAR loader now saves:
-
-```
-window_starts[i] = row_index[i] * window_length
+```bash
+python temporal_scmvc/verify_har_overlap.py > /tmp/har_overlap.csv && diff -u docs/experiments/har_overlap.csv /tmp/har_overlap.csv
 ```
 
-so all four datasets use the same semantic (raw-sample offset). HAR's `min_gap`
-and `max_gap` in the verify table are now exact multiples of 128, as expected
-for non-overlapping windows.
+This diagnostic only detects matching halves in consecutive source rows. Signal agreement alone cannot establish raw timestamps. Shared readings can induce dependence within the sample. This statistic does not estimate effective sample size or establish leakage between splits.
 
 ---
 

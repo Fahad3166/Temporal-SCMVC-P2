@@ -66,12 +66,8 @@ def parse_args():
         "--architecture",
         type=str,
         default="temporal",
-        choices=["temporal", "routed"],
-        help=(
-            "Model architecture: 'temporal' uses the existing "
-            "NetworkTemporal model; 'routed' uses per-view "
-            "TCN/LSTM encoders."
-        ),
+        choices=["temporal", "routed", "mlp", "tcn", "lstm"],
+        help="Use mlp, tcn or lstm for the controlled SCMVC comparison.",
     )
 
     parser.add_argument(

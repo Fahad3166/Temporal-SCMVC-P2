@@ -29,6 +29,7 @@ class ExperimentConfig:
 
     # "temporal": existing NetworkTemporal model
     # "routed": NetworkTemporalRouted model
+    # mlp, tcn and lstm share the original SCMVC heads.
     architecture: str = "temporal"
 
     # Used only when architecture="routed".
@@ -210,6 +211,7 @@ class ExperimentConfig:
         # --------------------------------------------------
 
         supported_architectures = {
+            "mlp", "tcn", "lstm",
             "temporal",
             "routed",
         }
@@ -231,7 +233,7 @@ class ExperimentConfig:
                 f"Choose from {sorted(supported_routing_modes)}."
             )
 
-        if self.architecture == "temporal":
+        if self.architecture != "routed":
             if self.routing_list is not None:
                 raise ValueError(
                     "routing_list can only be supplied when "
@@ -322,7 +324,7 @@ class ExperimentConfig:
 
         if self.window_size is None:
             self.window_size = (
-                200 if self.dataset == "wisdm" else 50
+                {"har": 128, "wisdm": 200}.get(self.dataset, 50)
             )
         else:
             self._validate_integer(

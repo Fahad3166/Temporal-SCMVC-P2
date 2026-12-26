@@ -512,8 +512,7 @@ def run_temporal_experiment(config):
     """
     Run a complete Temporal SCMVC experiment.
 
-    Supports the baseline temporal architecture and manually
-    routed TCN/LSTM per-view architectures.
+    Supports controlled encoders, the temporal CNN and manual routing.
 
     Dataset loading is dispatched through temporal_data.py.
     The original SCMVC training and evaluation procedures
@@ -576,8 +575,12 @@ def run_temporal_experiment(config):
     # DataLoader
     # --------------------------------------------------------
 
+    controlled = config.architecture in {"mlp", "tcn", "lstm"}
+    # Encoder initialization and dropout consume different numbers of draws.
+    generator = torch.Generator().manual_seed(config.seed) if controlled else None
     data_loader = torch.utils.data.DataLoader(
         dataset,
+        generator=generator,
         batch_size=config.batch_size,
         shuffle=True,
         drop_last=True,
@@ -598,7 +601,17 @@ def run_temporal_experiment(config):
     # Model selection
     # --------------------------------------------------------
 
-    if config.architecture == "temporal":
+    if controlled:
+        from network_controlled import ControlledSCMVC
+
+        steps = {v.shape[1] for v in dataset.views}
+        if steps != {config.window_size}:
+            raise ValueError(f"Loaded window lengths {steps} disagree with {config.window_size}")
+        model = ControlledSCMVC(
+            config.architecture, config.window_size, dims,
+            config.feature_dim, config.high_feature_dim,
+        ).to(device)
+    elif config.architecture == "temporal":
 
         print("Architecture: Temporal CNN")
 

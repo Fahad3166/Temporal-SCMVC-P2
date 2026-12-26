@@ -1,32 +1,12 @@
 """Test an encoder-only comparison on synthetic windows before training."""
 import csv
-import importlib.util
 import sys
 from pathlib import Path
 
 import torch
-from torch import nn
-
-from network_temporal_lstm import LSTMEncoder
-from network_temporal_tcn import TCNEncoder
+from network_controlled import ControlledSCMVC
 
 ROOT = Path(__file__).resolve().parents[1]
-spec = importlib.util.spec_from_file_location("original_scmvc", ROOT / "network.py")
-original = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(original)
-
-
-def build(kind, steps, dims):
-    # Build the same original model first so the shared layers start identically.
-    torch.manual_seed(42)
-    model = original.Network(len(dims), [steps * d for d in dims], 64, 20, "cpu")
-    if kind == "TCN":
-        model.encoders = nn.ModuleList(TCNEncoder(d, 64, steps) for d in dims)
-    elif kind == "LSTM":
-        model.encoders = nn.ModuleList(LSTMEncoder(d, 64) for d in dims)
-    elif kind != "MLP":
-        raise ValueError(kind)
-    return model
 
 
 def count(module):
@@ -38,25 +18,25 @@ def check(name, steps, dims):
     xs = [torch.randn(4, steps, d, generator=generator) for d in dims]
     shared = {}
     for kind in ("MLP", "TCN", "LSTM"):
-        model = build(kind, steps, dims)
+        torch.manual_seed(42)
+        model = ControlledSCMVC(kind.lower(), steps, dims)
         state = {k: v for k, v in model.state_dict().items() if not k.startswith("encoders.")}
         if kind == "MLP":
             shared = state
         if state.keys() != shared.keys() or any(not torch.equal(v, shared[k])
                                                 for k, v in state.items()):
             raise AssertionError(f"{name} {kind}: shared parameters differ")
-        inputs = [x.flatten(1) for x in xs] if kind == "MLP" else xs
         model.train()
-        recon, zs, rs, fused = model(inputs)
+        recon, zs, rs, fused = model(xs)
         if not len(recon) == len(zs) == len(rs) == len(xs):
             raise AssertionError("Wrong number of views")
         if fused.shape != (4, 20):
             raise AssertionError("Wrong fusion shape")
         loss = 0
         for x, xr, z, r in zip(xs, recon, zs, rs):
-            if xr.shape != x.flatten(1).shape or z.shape != (4, 64) or r.shape != (4, 20):
+            if xr.shape != x.shape or z.shape != (4, 64) or r.shape != (4, 20):
                 raise AssertionError(f"{name} {kind}: unexpected output shape")
-            loss = loss + (xr.reshape_as(x) - x).square().mean()
+            loss = loss + (xr - x).square().mean()
         if not all(torch.isfinite(t).all() for t in recon + zs + rs + [fused]):
             raise AssertionError("Nonfinite output")
         # Exercise all branches without running a clustering experiment.

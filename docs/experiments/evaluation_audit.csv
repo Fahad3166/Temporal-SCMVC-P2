@@ -1,0 +1,6 @@
+seed,sklearn,torch,init,n_init,algorithm,repeats,reported_epoch,checkpoint_epoch
+42,1.6.1,2.8.0,k-means++,10,lloyd,2,2,2
+43,1.6.1,2.8.0,k-means++,10,lloyd,2,2,2
+44,1.6.1,2.8.0,k-means++,10,lloyd,2,2,2
+45,1.6.1,2.8.0,k-means++,10,lloyd,2,2,2
+46,1.6.1,2.8.0,k-means++,10,lloyd,2,2,2

@@ -5,16 +5,8 @@ from sklearn.cluster import KMeans
 import torch.nn.functional as F
 from sklearn import metrics
 from scipy.optimize import linear_sum_assignment
-import warnings
-
-# Suppress sklearn warnings temporarily
-#warnings.filterwarnings("ignore", category=RuntimeWarning)
-#warnings.filterwarnings("ignore", category=UserWarning)
 
 
-# ========================
-# MORE ROBUST NORMALIZATION
-# ========================
 def safe_normalize(x):
     """Robust row-wise L2 normalization with multiple safety layers"""
 
@@ -155,47 +147,33 @@ def valid(
     else:
         features = torch.cat(rs, dim=1).detach().cpu().numpy()
 
-    # Aggressive cleaning
-    features = np.nan_to_num(
-        features, nan=0.0, posinf=1.0, neginf=-1.0
-    )
-    features = np.clip(features, -10.0, 10.0)
-    features = safe_normalize(features)
-    features = np.clip(features, -5.0, 5.0)
-
-    # Safety checks
+    if len(features) != data_size or len(Y) != data_size:
+        raise ValueError(f"Epoch {epoch}: evaluation sample count mismatch")
     if not np.isfinite(features).all():
-        print(f"WARNING: Non-finite at epoch {epoch}, skipping")
-        return (0, 0, 0, 0) if return_ari else (0, 0, 0)
+        raise ValueError(f"Epoch {epoch}: non-finite evaluation features")
 
+    features = safe_normalize(features)
+    if np.all(features == features[0]):
+        raise ValueError(f"Epoch {epoch}: all evaluation embeddings are identical")
     if np.std(features) < 1e-6:
-        print(f"WARNING: Collapsed features at epoch {epoch}, skipping")
-        return (0, 0, 0, 0) if return_ari else (0, 0, 0)
+        raise ValueError(f"Epoch {epoch}: negligible feature variation")
 
-    # KMeans with explicit error handling
-    try:
-        kmeans = KMeans(
-            n_clusters=class_num,
-            n_init=kmeans_n_init,
-            max_iter=300,
-            tol=1e-4,
-            algorithm="lloyd",
-            random_state=kmeans_seed,
-        )
+    kmeans = KMeans(
+        n_clusters=class_num,
+        init="k-means++",
+        n_init=kmeans_n_init,
+        max_iter=300,
+        tol=1e-4,
+        algorithm="lloyd",
+        random_state=kmeans_seed,
+    )
+    y_pred = kmeans.fit_predict(features)
+    acc, nmi, ari, pur = clustering_metrics(Y, y_pred)
+    if not np.isfinite([acc, nmi, ari, pur]).all():
+        raise ValueError(f"Epoch {epoch}: non-finite clustering score")
 
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore")
-            y_pred = kmeans.fit_predict(features)
-
-        acc, nmi, ari, pur = clustering_metrics(Y, y_pred)
-
-        print(
-            f"Epoch {epoch:3d} | ACC: {acc:.4f} | "
-            f"NMI: {nmi:.4f} | ARI: {ari:.4f} | PUR: {pur:.4f}"
-        )
-
-        return (acc, nmi, ari, pur) if return_ari else (acc, nmi, pur)
-
-    except Exception as e:
-        print(f"KMeans failed at epoch {epoch}: {str(e)[:100]}")
-        return (0, 0, 0, 0) if return_ari else (0, 0, 0)
+    print(
+        f"Epoch {epoch:3d} | ACC: {acc:.4f} | "
+        f"NMI: {nmi:.4f} | ARI: {ari:.4f} | PUR: {pur:.4f}"
+    )
+    return (acc, nmi, ari, pur) if return_ari else (acc, nmi, pur)

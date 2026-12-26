@@ -376,7 +376,7 @@ At commit `baeada2`, ACC matched exhaustive one-to-one assignment for 160 synthe
 
 The [evaluation audit](experiments/evaluation_audit.csv) used scikit-learn 1.6.1 and PyTorch 2.8.0. With 18 fixed examples and three classes, ACC fell from 1 to 1/3. Both the reported result and the saved checkpoint came from epoch 2 in all ten runs. The two runs per seed gave identical assignments. Training steps were simulated, so this test isolates evaluation and checkpoint selection.
 
-A separate injected failure returned four zeros in that version. The revised evaluator propagates fitting and scoring exceptions and rejects nonfinite inputs and scores. The CSV records successful checks from the original run. The updated script also requires the failure checks to pass before writing any rows.
+A separate injected failure returned four zeros in that version. The revised evaluator propagates fitting and scoring exceptions and rejects nonfinite inputs and scores. The CSV records successful checks from the original run. At commit `970e3f6`, the Mac rerun with the same package versions reproduced the archived CSV byte for byte. The regression checks confirmed that injected fitting and scoring exceptions reached the caller. The evaluator also rejected identical embeddings, nonfinite features and nonfinite scores. These tests use synthetic data and do not establish training reproducibility.
 
 ```bash
 python temporal_scmvc/verify_evaluation.py > /tmp/evaluation_checked.csv &&

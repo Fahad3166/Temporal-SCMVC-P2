@@ -1,4 +1,5 @@
 """Check the official HAR split and report subject coverage in random samples."""
+import argparse
 import csv
 import sys
 from pathlib import Path
@@ -39,7 +40,7 @@ def pools():
     yield "wisdm", load_wisdm_pool()[0]
 
 
-def summarize(name, subjects):
+def draws(name, subjects):
     if subjects.ndim != 1 or len(subjects) < 5000 or np.any(subjects < 0):
         raise ValueError(f"Invalid subject pool for {name}")
     ids, inverse = np.unique(subjects, return_inverse=True)
@@ -50,14 +51,35 @@ def summarize(name, subjects):
             raise ValueError(f"Invalid sample for {name}, seed {seed}")
         # Keep absent subjects in the denominator when measuring imbalance.
         counts = np.bincount(inverse[idx], minlength=len(ids))
-        shares = counts / len(idx)
+        yield seed, ids, counts
+
+
+def summarize(name, subjects):
+    for seed, ids, counts in draws(name, subjects):
+        shares = counts / counts.sum()
         gini = np.abs(shares[:, None] - shares).sum() / (2 * len(ids))
-        yield [name, seed, len(subjects), len(idx), len(ids), np.count_nonzero(counts),
+        yield [name, seed, len(subjects), counts.sum(), len(ids), np.count_nonzero(counts),
                counts.min(), counts.max(), f"{100 * shares.max():.2f}", f"{gini:.5f}"]
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--pamap2-counts", action="store_true",
+                        help="Compare each subject's eligible windows with the five samples")
+    args = parser.parse_args()
     writer = csv.writer(sys.stdout, lineterminator="\n")
+    if args.pamap2_counts:
+        subjects, _ = load_pool("pamap2")
+        ids, available = np.unique(subjects, return_counts=True)
+        samples = {seed: counts for seed, _, counts in draws("pamap2", subjects)}
+        writer.writerow(["subject", "pool_windows", "pool_share_pct", "expected_windows",
+                         *[f"seed_{seed}" for seed in samples]])
+        for i, subject in enumerate(ids):
+            share = available[i] / len(subjects)
+            writer.writerow([subject, available[i], f"{100 * share:.3f}", f"{5000 * share:.2f}",
+                             *[counts[i] for counts in samples.values()]])
+        return
+
     writer.writerow(["dataset", "seed", "pool_windows", "sample_windows",
                      "pool_subjects", "sample_subjects", "min_windows",
                      "max_windows", "max_share_pct", "gini"])

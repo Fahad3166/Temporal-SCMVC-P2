@@ -188,11 +188,11 @@ Each random sample of 5,000 windows included every subject in its eligible pool.
 | PAMAP2 baseline | 9/9 | 10–14 | 14.09% | 0.16472 |
 | WISDM | 19/19 | 233–244 | 5.50% | 0.01850 |
 
-PAMAP2 has the largest imbalance. A per-subject comparison with the eligible pool can show how much of it precedes sampling. The aggregate counts alone cannot identify the least represented subject or verify boundaries within individual windows.
+PAMAP2 had the highest mean sample Gini. Its eligible pool had a Gini coefficient of 0.16133, compared with a mean of 0.16472 across the five samples. [Subject 109](experiments/pamap2_subject_counts.csv) contributed 254 of 77,506 eligible windows (0.328%). Uniform sampling without replacement gives an expected count of 16.39 per 5,000 windows. The observed counts were 12, 13, 10, 11 and 14 (mean 12). The imbalance was already present after preprocessing. These counts alone cannot separate differences in recording length from filtering and window selection.
 
 ```bash
 python temporal_scmvc/verify_subject_coverage.py > /tmp/subject_coverage.csv && diff -u docs/experiments/subject_coverage.csv /tmp/subject_coverage.csv
-python temporal_scmvc/verify_subject_coverage.py --pamap2-counts
+python temporal_scmvc/verify_subject_coverage.py --pamap2-counts > /tmp/pamap2_subject_counts.csv && diff -u docs/experiments/pamap2_subject_counts.csv /tmp/pamap2_subject_counts.csv
 ```
 
 ### Historical analysis (seeds 0–2)

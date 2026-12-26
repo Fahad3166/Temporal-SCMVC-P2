@@ -30,3 +30,23 @@ python temporal_scmvc/compare_wisdm_starts.py wisdm_timing.csv > wisdm_starts.cs
 ```
 
 The second command estimates how many complete windows fit if each device uses the later sensor start and earlier sensor end. It counts grid points including the first point and retains the smaller of the two device counts. It uses integer nanoseconds for both counts. It does not resample signals or change the training data. This estimate assumes interpolation across internal gaps. Phone and watch clocks remain separate, so simultaneous physical recording across devices is unverified.
+
+## Within-device start offsets
+
+Across 337 groups, the phone gyroscope started later than its accelerometer in 282 groups, earlier in two and at the same timestamp in 53. The corresponding watch counts were 242, zero and 95.
+
+| Absolute start difference | Phone groups | Original windows in those groups | Watch groups | Original windows in those groups |
+|---|---:|---:|---:|---:|
+| ≥50 ms | 269 | 4,574 | 3 | 51 |
+| ≥100 ms | 251 | 4,268 | 2 | 34 |
+| ≥250 ms | 86 | 1,462 | 2 | 34 |
+| ≥500 ms | 7 | 119 | 0 | 0 |
+| ≥1,000 ms | 4 | 68 | 0 | 0 |
+
+Thresholds are cumulative. A phone offset of at least 100 ms occurred in groups containing 74.43% of the original windows. These counts describe the groups, not measured changes in signal values.
+
+Using a common start within each device would retain 5,733 of 5,734 windows by duration. One group loses one window. The estimate assumes comparable timestamps within each device and separate time origins for the phone and watch.
+
+## Signal comparison
+
+Run `python temporal_scmvc/compare_wisdm_windows.py > wisdm_windows.csv` from the repository root. This diagnostic uses the same four views and 20 files per view. It compares corresponding window indices within each subject and activity before standardization. A window counts once if any axis in any view differs beyond NumPy isclose tolerances (rtol 1e-5, atol 1e-8). This measures the presence of a change, not its magnitude. Per-view counts can overlap. The gap count covers paired windows with at least one interpolated point strictly inside a gap longer than 100 ms. Neither check verifies cross-device timing.

@@ -3,7 +3,7 @@
 **Project:** Temporal SCMVC — P2
 **Author:** Fahad Ali Abbasi
 **Supervisor:** Yllka Velaj
-**Status:** Historical audit with window overlap checks for all four datasets. Other controlled-run checks are pending.
+**Status:** Window overlap and subject coverage checked for all four datasets. Boundary and synchronization checks remain open.
 **Overlap revision:** 26 December 2026
 
 ---
@@ -19,7 +19,7 @@ provided by the supervisor before any new modeling work:
 4. Confirm ACC implementation and k-means initialization.
 5. Document parameter counts for TCN and LSTM.
 
-Parts A, C, D and E describe the historical runs. Part B includes the HAR train, MHEALTH, PAMAP2 and four-view WISDM audits for seeds 42–46.
+Parts A, D and E describe historical runs. Part C distinguishes historical results from the current subject audit. Part B includes the HAR train, MHEALTH, PAMAP2 and four-view WISDM audits for seeds 42–46.
 
 ## Part A — Saved preprocessing indices
 
@@ -173,12 +173,34 @@ python temporal_scmvc/verify_wisdm_overlap.py > /tmp/wisdm_overlap.csv && diff -
 
 ---
 
-## Part C — Subject leakage analysis
+## Part C — Subject coverage and split integrity
+
+### Controlled runs (seeds 42–46)
+
+The [official HAR partitions](experiments/har_subjects.csv) contain 21 training subjects and nine test subjects with no shared IDs. We sampled only the training partition. The current pipeline evaluates clustering on the same pool used for representation learning, so these results do not measure performance on unseen subjects.
+
+Each random sample of 5,000 windows included every subject in its eligible pool. WISDM uses four views and 20 files per view. The table summarizes the [five samples per dataset](experiments/subject_coverage.csv). The minimum is the range of the smallest subject count across seeds. The maximum share and Gini coefficient are means across seeds. Gini measures inequality in window counts, with zero indicating equal counts.
+
+| Dataset | Subjects retained | Minimum windows | Mean maximum share | Mean Gini |
+|---|---:|---:|---:|---:|
+| HAR train | 21/21 | 173–198 | 5.57% | 0.06039 |
+| MHEALTH | 10/10 | 457–467 | 10.60% | 0.02283 |
+| PAMAP2 baseline | 9/9 | 10–14 | 14.09% | 0.16472 |
+| WISDM | 19/19 | 233–244 | 5.50% | 0.01850 |
+
+PAMAP2 has the largest imbalance. A per-subject comparison with the eligible pool can show how much of it precedes sampling. The aggregate counts alone cannot identify the least represented subject or verify boundaries within individual windows.
+
+```bash
+python temporal_scmvc/verify_subject_coverage.py > /tmp/subject_coverage.csv && diff -u docs/experiments/subject_coverage.csv /tmp/subject_coverage.csv
+python temporal_scmvc/verify_subject_coverage.py --pamap2-counts
+```
+
+### Historical analysis (seeds 0–2)
 
 ### C.1 What "subject leakage" means for clustering
 
 In supervised classification, subject leakage is defined as the same subject appearing
-in both training and test sets. In unsupervised clustering, there is no train/test
+in both training and test sets. In these historical clustering runs, there was no train/test
 split — every window participates in the k-means evaluation. The analogous concern
 is **subject imbalance**: if a small number of subjects contribute most of the
 sampled windows, or if some classes come from only a few subjects, the resulting
@@ -224,7 +246,7 @@ MHEALTH: 10/10. WISDM: minimum 17/19. No subject dominates.
 
 The likely cause: PAMAP2's Protocol files include activities that not all subjects
 performed for the full duration, plus non-uniform session lengths across subjects.
-The imbalance is not introduced by our preprocessing — it comes from the raw data.
+This explanation needs verification against the source recordings and filtered window pools.
 
 **Consequence for results.** PAMAP2 clustering scores (ACC ~0.36–0.40, NMI ~0.29–0.32)
 may partially reflect subject-style clustering rather than pure activity clustering.

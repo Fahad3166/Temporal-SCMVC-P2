@@ -431,6 +431,7 @@ def evaluate_model(
     class_num,
     epoch,
     seed,
+    eval_batch_size=None,
 ):
     """
     Evaluate fused representation H.
@@ -451,6 +452,7 @@ def evaluate_model(
         kmeans_seed=seed,
         kmeans_n_init=10,
         return_ari=True,
+        eval_batch_size=eval_batch_size,
     )
 
     return {
@@ -549,7 +551,10 @@ def run_temporal_experiment(config):
     print("Number of views:", view)
     print("Number of classes:", class_num)
     print("Window size:", config.window_size)
-    print("Stride:", config.stride)
+    if config.dataset == "har":
+        print("Stride determined by the supplied HAR windows")
+    else:
+        print("Stride:", config.window_size if config.dataset == "wisdm" else config.stride)
 
     # --------------------------------------------------------
     # Data validation
@@ -743,6 +748,7 @@ def run_temporal_experiment(config):
             class_num,
             epoch,
             config.seed,
+            eval_batch_size=64 if controlled else None,
         )
 
         evaluation_history.append(evaluation_result)

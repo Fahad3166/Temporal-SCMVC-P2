@@ -102,6 +102,7 @@ def valid(
     kmeans_seed=42,
     kmeans_n_init=10,
     return_ari=False,
+    eval_batch_size=None,
 ):
 
     model.eval()
@@ -124,28 +125,22 @@ def valid(
     Xs = [np.array(x, dtype=np.float32) for x in Xs]
     Y = np.array(Ys, dtype=np.int64)
 
-    # Convert to tensor
-    Xs_tensor = [
-        torch.tensor(x, dtype=torch.float32, device=device)
-        for x in Xs
-    ]
-
-    # Forward pass with gradient disabled
+    # Bound activation memory while preserving dataset order for a single fit.
+    batch = len(Y) if eval_batch_size is None else eval_batch_size
+    if batch < 1 or len(Y) != data_size or not len(Y):
+        raise ValueError(f"Epoch {epoch}: invalid evaluation batch or sample count")
+    chunks = []
     with torch.no_grad():
-        _, zs, rs, H = model(Xs_tensor)
-
-    # More robust normalization in torch
-    H = F.normalize(H, dim=1, eps=1e-8)
-    H = torch.clamp(H, -5.0, 5.0)
-
-    rs = [F.normalize(r, dim=1, eps=1e-8) for r in rs]
-    rs = [torch.clamp(r, -5.0, 5.0) for r in rs]
-
-    # Select features
-    if eval_h:
-        features = H.detach().cpu().numpy()
-    else:
-        features = torch.cat(rs, dim=1).detach().cpu().numpy()
+        for start in range(0, len(Y), batch):
+            inputs = [torch.tensor(x[start:start + batch], dtype=torch.float32, device=device)
+                      for x in Xs]
+            _, _, rs, H = model(inputs)
+            selected = [H] if eval_h else rs
+            parts = [torch.clamp(F.normalize(x, dim=1, eps=1e-8), -5.0, 5.0)
+                     for x in selected]
+            result = parts[0] if eval_h else torch.cat(parts, dim=1)
+            chunks.append(result.detach().cpu().numpy())
+    features = np.concatenate(chunks, axis=0)
 
     if len(features) != data_size or len(Y) != data_size:
         raise ValueError(f"Epoch {epoch}: evaluation sample count mismatch")

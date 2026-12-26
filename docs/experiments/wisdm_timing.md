@@ -70,3 +70,17 @@ The later sensor sets the origin on each device. The watch gyroscope always star
 ### Timing across devices
 
 Run `python temporal_scmvc/compare_wisdm_intervals.py wisdm_timing.csv` to compare the order and spacing of activity starts within each subject. Each device uses the later of its two sensor starts. For adjacent activities in phone order, subtract the corresponding elapsed time on the watch and report the absolute difference. The 100 ms threshold is descriptive. Constant clock offsets cancel. Clock resets, differing sensor start delays and clock drift can all affect this comparison. Even exact agreement cannot establish simultaneous recording.
+
+### Cross-device interval results
+
+The [per-subject results](wisdm_intervals.csv) cover 337 shared activities across 19 subjects and 318 intervals in phone timestamp order. In 68 intervals (21.38%), the absolute difference between phone and watch elapsed times was at least 100 ms. Activity order agreed for 17 subjects. The three largest subject maxima were:
+
+| Subject | Activity pair | Order across devices | Maximum absolute interval difference |
+|---|---|---|---:|
+| 1609 | P to D | Different | 37.52 h |
+| 1611 | B to D | Same | 67.56 h |
+| 1618 | C to A | Different | 186.57 h |
+
+These values compare intervals between activity starts. They do not measure sensor lag inside 10-second windows. Identical order can coexist with large timing differences. The summaries cannot identify clock resets, recording breaks or file ordering as the cause. Retain all subjects during diagnosis.
+
+Run `python temporal_scmvc/audit_wisdm_file_order.py` from the repository root to inspect these pairs before timestamp sorting. The script checks signed elapsed times against each subject's archived maximum and flags backward timestamps across consecutive activity blocks in the same source file. File order alone cannot establish physical recording order.

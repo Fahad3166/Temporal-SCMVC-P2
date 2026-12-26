@@ -50,3 +50,23 @@ Using a common start within each device would retain 5,733 of 5,734 windows by d
 ## Signal comparison
 
 Run `python temporal_scmvc/compare_wisdm_windows.py > wisdm_windows.csv` from the repository root. This diagnostic uses the same four views and 20 files per view. It compares corresponding window indices within each subject and activity before standardization. A window counts once if any axis in any view differs beyond NumPy isclose tolerances (rtol 1e-5, atol 1e-8). This measures the presence of a change, not its magnitude. Per-view counts can overlap. The gap count covers paired windows with at least one interpolated point strictly inside a gap longer than 100 ms. Neither check verifies cross-device timing.
+
+### Four-view comparison at 897c3c8
+
+The local signal comparison covered 337 groups and confirmed the count estimate. Subject 1601, activity M, went from 18 to 17 windows. The remaining 336 groups retained their counts. Of 5,734 original windows, 5,733 had a counterpart.
+
+| Measurement | Windows | Share of 5,733 |
+|---|---:|---:|
+| Phone accelerometer changed | 4,796 | 83.66% |
+| Phone gyroscope changed | 34 | 0.59% |
+| Watch accelerometer changed | 4,114 | 71.76% |
+| Watch gyroscope changed | 0 | 0.00% |
+| Any view changed | 4,830 | 84.25% |
+| No change detected | 903 | 15.75% |
+| Paired window interpolated across a gap over 100 ms | 49 | 0.85% |
+
+The later sensor sets the origin on each device. The watch gyroscope always started at or after the accelerometer, so its grid stayed fixed. The two phone groups where the gyroscope started earlier account for the 34 changed phone gyroscope windows. These are aggregate results from the terminal summary. The training loader is unchanged.
+
+### Timing across devices
+
+Run `python temporal_scmvc/compare_wisdm_intervals.py wisdm_timing.csv` to compare the order and spacing of activity starts within each subject. Each device uses the later of its two sensor starts. For adjacent activities in phone order, subtract the corresponding elapsed time on the watch and report the absolute difference. The 100 ms threshold is descriptive. Constant clock offsets cancel. Clock resets, differing sensor start delays and clock drift can all affect this comparison. Even exact agreement cannot establish simultaneous recording.

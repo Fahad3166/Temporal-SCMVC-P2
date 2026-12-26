@@ -3,7 +3,7 @@
 **Project:** Temporal SCMVC — P2
 **Author:** Fahad Ali Abbasi
 **Supervisor:** Yllka Velaj
-**Status:** Historical audit with revised overlap analyses for HAR, MHEALTH and PAMAP2. Other controlled-run checks are pending.
+**Status:** Historical audit with window overlap checks for all four datasets. Other controlled-run checks are pending.
 **Overlap revision:** 26 December 2026
 
 ---
@@ -19,7 +19,7 @@ provided by the supervisor before any new modeling work:
 4. Confirm ACC implementation and k-means initialization.
 5. Document parameter counts for TCN and LSTM.
 
-Parts A, C, D and E describe the historical runs. Part B includes the HAR train, MHEALTH and PAMAP2 audits for seeds 42–46.
+Parts A, C, D and E describe the historical runs. Part B includes the HAR train, MHEALTH, PAMAP2 and four-view WISDM audits for seeds 42–46.
 
 ## Part A — Saved preprocessing indices
 
@@ -80,7 +80,7 @@ A shared helper `temporal_scmvc/save_indices.py` writes the `.npz` files.
   HAR covers 21/30; WISDM covers 19 subjects because `max_files_per_view=20`
   truncates the alphabetical file list.
 
-### A.4 WISDM synchronization bug found and fixed
+### A.4 WISDM resampling in the historical three-view runs
 
 **Problem.** Initial WISDM alignment used `(subject, activity, window_index)`
 as the key for cross-view alignment. This implicitly assumed row *i* of
@@ -104,7 +104,7 @@ per `(subject, activity)`:
 4. Linear-interpolate each axis (x, y, z) of every view onto this grid.
 5. Extract non-overlapping 200-sample windows (200 × 50 ms = 10 s).
 
-This aligns with the standard WISDM multi-view protocol.
+The grid aligns elapsed time relative to each stream’s first reading. A common physical start time has yet to be verified.
 
 **Impact.** Aligned-window pool changed from 5,846 (row-index alignment) to
 5,755 (timestamp alignment). WISDM ACC at epoch 1 improved modestly and
@@ -116,7 +116,7 @@ consistently across seeds:
 | 1 | 0.2140 | 0.2294 |
 | 2 | 0.2140 | 0.2306 |
 
-The improvement is small in absolute terms but is now methodologically sound.
+These historical scores cannot establish whether the sensors started recording simultaneously.
 
 ---
 
@@ -157,6 +157,18 @@ Every window in each full pool had a neighbor. The smaller sampling fraction on 
 
 ```bash
 python temporal_scmvc/verify_sampled_overlap.py > /tmp/sampled_overlap.csv && diff -u docs/experiments/sampled_overlap.csv /tmp/sampled_overlap.csv
+```
+
+### B.4 Four-view WISDM
+
+The local run used 20 files per view for the phone and watch accelerometers and gyroscopes. The loader produced 5,734 windows across 19 subjects and 18 activities. Each view has 200 time steps and three axes per window. The earlier 5,755-window pool in Part A used three views.
+
+Start positions reset for each subject and activity. Within each group we counted intersecting intervals of 200 resampled positions, treating adjacent intervals as disjoint. We found zero overlapping pairs in the full pool and in each random sample of 5,000 windows (seeds 42–46). Every sample retained all 19 subjects. This check covers resampled positions only. It cannot verify cross-device timing or exclude reuse of raw interpolation endpoints.
+
+[Full pool and per-seed counts](experiments/wisdm_overlap.csv) can be checked from the repository root.
+
+```bash
+python temporal_scmvc/verify_wisdm_overlap.py > /tmp/wisdm_overlap.csv && diff -u docs/experiments/wisdm_overlap.csv /tmp/wisdm_overlap.csv
 ```
 
 ---

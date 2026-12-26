@@ -84,3 +84,22 @@ The [per-subject results](wisdm_intervals.csv) cover 337 shared activities acros
 These values compare intervals between activity starts. They do not measure sensor lag inside 10-second windows. Identical order can coexist with large timing differences. The summaries cannot identify clock resets, recording breaks or file ordering as the cause. Retain all subjects during diagnosis.
 
 Run `python temporal_scmvc/audit_wisdm_file_order.py` from the repository root to inspect these pairs before timestamp sorting. The script checks signed elapsed times against each subject's archived maximum and flags backward timestamps across consecutive activity blocks in the same source file. File order alone cannot establish physical recording order.
+
+### Source file order
+
+The [signed intervals](wisdm_file_order.csv) reproduce each subject's largest absolute discrepancy within the rounding of the CSV values. The pair direction follows increasing phone start timestamps. The watch interval uses the same activity pair in that direction.
+
+| Subject | Pair | Phone elapsed (s) | Watch elapsed (s) |
+|---|---|---:|---:|
+| 1602 | D to E | 299.808 | 233.206 |
+| 1609 | P to D | 89,172.339 | −45,915.344 |
+| 1611 | B to D | 288,117.863 | 44,913.778 |
+| 1618 | C to A | 575,622.190 | −96,032.090 |
+
+The local log recorded 546 negative timestamp steps **between** adjacent activity blocks across 76 subject/view combinations (136 for each phone sensor and 137 for each watch sensor). The earlier reversal count of zero concerned timestamps **within** common subject/activity groups. For the four subjects shown above, all 16 printed block sequences were alphabetical without repeated blocks. For 1609, B appears only in the watch streams and was excluded by the common-group intersection.
+
+File position is unreliable as a chronology check. Neither the negative steps nor the interval differences identify a clock reset, a session break or the lag inside a window. A constant clock offset alone cannot account for different elapsed times. Retain the existing four-view data for comparisons described as matching subject, activity and relative window index. Do not claim physical synchrony. Any within-device alignment experiment should use separate preprocessing identifiers and matched window keys.
+
+```bash
+python temporal_scmvc/audit_wisdm_file_order.py > /tmp/wisdm_file_order.csv && diff -u docs/experiments/wisdm_file_order.csv /tmp/wisdm_file_order.csv
+```

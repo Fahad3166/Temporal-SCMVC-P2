@@ -331,6 +331,7 @@ K-means is instantiated with:
 ```python
 KMeans(
     n_clusters=class_num,
+    init="k-means++",
     n_init=10,
     max_iter=300,
     tol=1e-4,
@@ -369,13 +370,18 @@ produced byte-identical logs (diff exit code 0), including the full loss curve
 and final ACC/NMI/ARI/PUR. This confirms that seed propagation, torch
 determinism on MPS, and k-means initialization are all working as intended.
 
-### D.6 Note on gap labels
+### D.6 Generalized runner
 
-`clustering_accuracy` currently assumes labels are contiguous. All four
-datasets use 0-based contiguous class IDs, so this is safe for the current
-experiments. If a future dataset has gap labels, the function should be
-hardened to remap labels via `np.unique(..., return_inverse=True)` before
-constructing the confusion matrix.
+At commit `baeada2`, ACC matched exhaustive one-to-one assignment for 160 synthetic cases, including noncontiguous IDs and unequal class and cluster counts. The implementation remaps both arrays before constructing the count matrix.
+
+The [evaluation audit](experiments/evaluation_audit.csv) used scikit-learn 1.6.1 and PyTorch 2.8.0. With 18 fixed examples and three classes, ACC fell from 1 to 1/3. Both the reported result and the saved checkpoint came from epoch 2 in all ten runs. The two runs per seed gave identical assignments. Training steps were simulated, so this test isolates evaluation and checkpoint selection.
+
+A separate injected failure returned four zeros in that version. The revised evaluator propagates fitting and scoring exceptions and rejects nonfinite inputs and scores. The CSV records successful checks from the original run. The updated script also requires the failure checks to pass before writing any rows.
+
+```bash
+python temporal_scmvc/verify_evaluation.py > /tmp/evaluation_checked.csv &&
+diff -u docs/experiments/evaluation_audit.csv /tmp/evaluation_checked.csv
+```
 
 ## Part E — Parameter counts
 

@@ -31,3 +31,11 @@ Use the same run seed for initialization, sampling and clustering. A separate ge
 Evaluate all 5,000 windows in order, including the final eight. Fit one Lloyd K-means to all fused embeddings per evaluation with k-means++, 10 starts, max_iter 300 and tol 1e-4. Use joint epoch 50 for every model. Archive the command, code revision, package versions, device, logs, sampling archive, history and checkpoint in a fresh run directory. Preserve earlier outputs.
 
 Report ACC, NMI, ARI and purity as mean and sample SD over five seeds per dataset and model. Report within-seed differences from the MLP for both temporal encoders. Keep every seed and avoid selecting epochs or architectures by label scores. Differences reflect encoder design and capacity. These transductive runs do not measure performance on unseen people.
+
+## Integration results and timing
+
+At f7c6f12 all [12 dataset and encoder checks](baseline_datasets.csv) passed on CPU. The 48 updates completed without skips. The largest absolute feature difference was 5.364418029785156e-07. The two sets of printed scores agreed to four decimal places in all cases. These checks cover 129 windows per dataset with seed 42.
+
+Run `python temporal_scmvc/run_baselines.py plan` to print the 60 configurations without training. Use `python temporal_scmvc/run_baselines.py time --dataset har` for the first timing check, then omit the dataset filter to cover all four datasets. Timing uses 5,000 windows, seed 42, one epoch per phase and one PyTorch CPU thread. Estimate each model's five-seed runtime as five times the measured wall time plus five times the cost of 29 additional pretraining and 49 additional joint epochs. Joint time includes evaluation. Warm-up, file caching and sustained CPU load can change these projections.
+
+The separate `full` mode runs the planned budgets. Outputs go under `p2_results/controlled_v1/<mode>/<dataset>/<seed>/<model>`. The three model directories link to a shared index directory for the seed. Repeat a command to skip completed runs with matching settings, revision and nonempty output files. Inspect run.log before moving any incomplete run aside. Use a fresh --root for a new experiment series. Keep the same code revision and data throughout a series.

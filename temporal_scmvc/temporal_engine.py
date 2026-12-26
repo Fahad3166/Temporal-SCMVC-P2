@@ -1,4 +1,5 @@
 import csv
+from time import perf_counter
 import random
 import re
 from pathlib import Path
@@ -690,6 +691,7 @@ def run_temporal_experiment(config):
 
     print("\n===== PRETRAINING =====")
 
+    phase_start = perf_counter()
     pretraining_history = []
 
     for epoch in range(1, config.pre_epochs + 1):
@@ -704,6 +706,8 @@ def run_temporal_experiment(config):
         )
 
         pretraining_history.append(epoch_result)
+
+    pre_seconds = perf_counter() - phase_start
 
     # Preserve the original learning-rate reduction.
     for group in optimizer.param_groups:
@@ -720,6 +724,7 @@ def run_temporal_experiment(config):
 
     print("\n===== CONTRASTIVE TRAINING =====")
 
+    phase_start = perf_counter()
     evaluation_history = []
     contrastive_history = []
 
@@ -753,6 +758,7 @@ def run_temporal_experiment(config):
 
         evaluation_history.append(evaluation_result)
 
+    joint_seconds = perf_counter() - phase_start
     if not evaluation_history:
         raise RuntimeError(
             "No evaluation results were produced. "
@@ -810,6 +816,8 @@ def run_temporal_experiment(config):
 
     return {
         "config": config,
+        "pre_seconds": pre_seconds,
+        "joint_seconds": joint_seconds,
         "pretraining_history": pretraining_history,
         "contrastive_history": contrastive_history,
         "evaluation_history": evaluation_history,

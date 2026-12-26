@@ -1,0 +1,4 @@
+dataset,seed,windows,views,steps,values_checked
+har,42,5000,3,128,5760000
+mhealth,42,5000,3,50,5750000
+pamap2,42,5000,4,50,13000000

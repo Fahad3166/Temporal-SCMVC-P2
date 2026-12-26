@@ -3,7 +3,7 @@
 **Project:** Temporal SCMVC — P2
 **Author:** Fahad Ali Abbasi
 **Supervisor:** Yllka Velaj
-**Status:** Window overlap and subject coverage checked for all four datasets. Boundary and synchronization checks remain open.
+**Status:** Window overlap and subject coverage checked for all four datasets. Baseline starts verified against subject files for MHEALTH and PAMAP2. Cross-view synchronization remains open.
 **Overlap revision:** 26 December 2026
 
 ---
@@ -188,11 +188,28 @@ Each random sample of 5,000 windows included every subject in its eligible pool.
 | PAMAP2 baseline | 9/9 | 10–14 | 14.09% | 0.16472 |
 | WISDM | 19/19 | 233–244 | 5.50% | 0.01850 |
 
-PAMAP2 had the highest mean sample Gini. Its eligible pool had a Gini coefficient of 0.16133, compared with a mean of 0.16472 across the five samples. [Subject 109](experiments/pamap2_subject_counts.csv) contributed 254 of 77,506 eligible windows (0.328%). Uniform sampling without replacement gives an expected count of 16.39 per 5,000 windows. The observed counts were 12, 13, 10, 11 and 14 (mean 12). The imbalance was already present after preprocessing. These counts alone cannot separate differences in recording length from filtering and window selection.
+PAMAP2 had the highest mean sample Gini. Its eligible pool had a Gini coefficient of 0.16133, compared with a mean of 0.16472 across the five samples. [Subject 109](experiments/pamap2_subject_counts.csv) contributed 254 of 77,506 eligible windows (0.328%). Uniform sampling without replacement gives an expected count of 16.39 per 5,000 windows. The observed counts were 12, 13, 10, 11 and 14 (mean 12). The imbalance was already present after preprocessing. The file-level check below traces this difference back to the original row counts.
 
 ```bash
 python temporal_scmvc/verify_subject_coverage.py > /tmp/subject_coverage.csv && diff -u docs/experiments/subject_coverage.csv /tmp/subject_coverage.csv
 python temporal_scmvc/verify_subject_coverage.py --pamap2-counts > /tmp/pamap2_subject_counts.csv && diff -u docs/experiments/pamap2_subject_counts.csv /tmp/pamap2_subject_counts.csv
+```
+
+### Subject boundaries in MHEALTH and PAMAP2
+
+The [per-file counts](experiments/subject_boundaries.csv) come from the baseline loaders. We independently rebuilt eligible 50-row windows with stride 25 within each subject file after removing activity-zero rows. The MHEALTH stride follows the global offset in the concatenated filtered stream. PAMAP2 starts at zero in each file. We compared the full sorted start positions for each subject with the loader metadata.
+
+| Dataset | Files | Source rows | Retained rows | Matching starts | Mismatches |
+|---|---:|---:|---:|---:|---:|
+| MHEALTH | 10 | 1,215,745 | 343,195 | 13,492 | 0 |
+| PAMAP2 baseline | 9 | 2,872,533 | 1,942,872 | 77,506 | 0 |
+
+Subject 109 supplied 8,477 source rows (0.295%), 6,391 retained rows (0.329%) and 254 eligible windows (0.328%). All 254 candidate starts after filtering passed the single-activity check. The small share was already present in the source file. The reason for its size is unknown.
+
+This check covers subject boundaries in filtered rows. It cannot establish continuity in raw time, cross-device synchronization or generalization to new subjects.
+
+```bash
+python temporal_scmvc/verify_subject_boundaries.py > /tmp/subject_boundaries.csv && diff -u docs/experiments/subject_boundaries.csv /tmp/subject_boundaries.csv
 ```
 
 ### Historical analysis (seeds 0–2)

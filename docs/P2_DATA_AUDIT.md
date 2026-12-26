@@ -3,8 +3,8 @@
 **Project:** Temporal SCMVC — P2
 **Author:** Fahad Ali Abbasi
 **Supervisor:** Yllka Velaj
-**Status:** Historical audit with a revised HAR overlap analysis. Other controlled-run checks are pending.
-**HAR revision:** 26 December 2026
+**Status:** Historical audit with revised overlap analyses for HAR, MHEALTH and PAMAP2. Other controlled-run checks are pending.
+**Overlap revision:** 26 December 2026
 
 ---
 
@@ -19,7 +19,7 @@ provided by the supervisor before any new modeling work:
 4. Confirm ACC implementation and k-means initialization.
 5. Document parameter counts for TCN and LSTM.
 
-Parts A, C, D and E describe the historical runs. Part B includes the new HAR train audit for seeds 42–46.
+Parts A, C, D and E describe the historical runs. Part B includes the HAR train, MHEALTH and PAMAP2 audits for seeds 42–46.
 
 ## Part A — Saved preprocessing indices
 
@@ -141,6 +141,23 @@ python temporal_scmvc/verify_har_overlap.py > /tmp/har_overlap.csv && diff -u do
 ```
 
 This diagnostic only detects matching halves in consecutive source rows. Signal agreement alone cannot establish raw timestamps. Shared readings can induce dependence within the sample. This statistic does not estimate effective sample size or establish leakage between splits.
+
+### B.3 MHEALTH and PAMAP2
+
+We sampled 5,000 windows without replacement from each baseline pool for seeds 42–46. Within each subject, we sorted the selected starts and counted pairs separated by 25 rows. Each pair shares 25 of its 50 filtered rows. A window with two overlapping neighbors contributes once to the affected count.
+
+| Dataset | Pool size | Pairs in full pool | Fraction sampled | Affected windows, mean ± sample SD |
+|---|---:|---:|---:|---:|
+| MHEALTH | 13,492 | 13,372 | 37.06% | 59.60% ± 1.10 pp |
+| PAMAP2 | 77,506 | 77,399 | 6.45% | 12.07% ± 0.57 pp |
+
+Every window in each full pool had a neighbor. The smaller sampling fraction on PAMAP2 makes it less likely that both members of a pair survive. All samples represented all ten MHEALTH subjects or all nine PAMAP2 subjects. These offsets refer to rows after activity-zero filtering. They cannot establish uninterrupted time within a window.
+
+[Full pools and per-seed counts](experiments/sampled_overlap.csv) come from the local loader audit. To check them from the repository root, run
+
+```bash
+python temporal_scmvc/verify_sampled_overlap.py > /tmp/sampled_overlap.csv && diff -u docs/experiments/sampled_overlap.csv /tmp/sampled_overlap.csv
+```
 
 ---
 

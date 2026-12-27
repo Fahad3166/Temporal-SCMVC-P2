@@ -110,11 +110,21 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("mode", choices=["plan", "time", "full"], nargs="?", default="plan")
     parser.add_argument("--dataset", choices=list(POOLS))
+    parser.add_argument("--seed", type=int, choices=range(42, 47),
+                        help="Run MLP, TCN and LSTM for one dataset and seed, then exit.")
     parser.add_argument("--root", type=Path, default=ROOT / "p2_results" / "controlled_v1")
     args = parser.parse_args()
+    if args.mode == "full" and (args.dataset is None or args.seed is None):
+        parser.error("full requires both --dataset and --seed")
+    if args.seed is not None and args.dataset is None:
+        parser.error("--seed requires --dataset")
+    if args.mode == "time" and args.seed is not None:
+        parser.error("timing uses seed 42 automatically")
     names = [args.dataset] if args.dataset else list(POOLS)
     timing = args.mode == "time"
-    seeds = [42] if timing else range(42, 47)
+    seeds = [args.seed] if args.seed is not None else range(42, 47)
+    if timing:
+        seeds = [42]
     writer = csv.writer(sys.stdout, lineterminator="\n")
     if args.mode == "plan":
         writer.writerow(["dataset", "seed", "model", "samples", "steps", "pre", "joint"])

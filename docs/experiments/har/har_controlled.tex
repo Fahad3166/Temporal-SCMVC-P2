@@ -1,0 +1,35 @@
+% HAR results for the controlled baseline section, v0.16
+\begin{table*}[t]
+\centering
+\caption{HAR clustering scores at joint epoch 50. Each entry gives the
+mean and sample standard deviation over five seeds (42--46).}
+\label{tab:har-controlled}
+\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lcccc}
+\hline
+Encoder & ACC & NMI & ARI & Purity \\
+\hline
+MLP  & $0.4920 \pm 0.0376$ & $0.4207 \pm 0.0415$ & $0.3573 \pm 0.0212$ & $0.5155 \pm 0.0227$ \\
+TCN  & $0.5222 \pm 0.0319$ & $0.4876 \pm 0.0191$ & $0.3316 \pm 0.0348$ & $0.5240 \pm 0.0306$ \\
+LSTM & $0.6630 \pm 0.0584$ & $0.6287 \pm 0.0588$ & $0.4985 \pm 0.0738$ & $0.6662 \pm 0.0610$ \\
+\hline
+\end{tabular}
+\end{table*}
+
+\paragraph{Controlled comparison on HAR.}
+For each seed, we sampled 5,000 of the 7,352 training windows uniformly
+without replacement and used the same windows for all three encoders.
+We retained the SCMVC decoders, common projection and fusion module.
+After 30 reconstruction epochs and 50 joint training epochs, we reported
+the scores from the final epoch for every run.
+
+The LSTM achieved the highest scores on all four metrics for every seed
+(Table~\ref{tab:har-controlled}). Its paired ACC gain averaged
+$17.10 \pm 5.33$ percentage points over the MLP and $14.08 \pm 6.70$
+over the TCN. The LSTM also showed the largest variation in ACC across
+seeds. The TCN exceeded the MLP in NMI for all five seeds, but in ARI
+for only one. Encoder parameter counts differed across models.
+Because we clustered the same windows used for training, these results
+describe the sampled HAR data and do not establish generalization to
+unseen participants.

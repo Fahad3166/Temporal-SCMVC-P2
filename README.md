@@ -30,13 +30,16 @@ Datasets are **not** included. Download HAR, WISDM, PAMAP2, MHEALTH from the UCI
     data/pamap2+physical+activity+monitoring/PAMAP2_Dataset/Protocol/
     data/wisdm+smartphone+and+smartwatch+activity+and+biometrics+dataset/wisdm-dataset/
 
-## Reproduce the HAR comparison
+## Run one seed
 
-Use training revision `7727932` for the archived runs. The CPU environment used Python 3.9.25, PyTorch 2.8.0, NumPy 2.0.1 and scikit-learn 1.6.1. From the repository root in the configured environment, inspect the plan and run HAR with a fresh output directory.
+The archived HAR runs used revision `7727932` with one PyTorch CPU thread. That runner processed all five seeds. The current runner requires a dataset and seed for full training. It runs MLP, TCN and LSTM in sequence, then exits. The default thread count is one.
+
+From the repository root, preview a single seed without starting training.
 
 ```bash
-python temporal_scmvc/run_baselines.py plan --dataset har
-python temporal_scmvc/run_baselines.py full --dataset har --root p2_results/har_reproduction
+python temporal_scmvc/run_baselines.py plan --dataset mhealth --seed 42 --threads 1
 ```
 
-The full command runs all five seeds sequentially. Within each seed, the models share a sampling archive. The runner writes a log, score history, final checkpoint and completion record per model. Keep the same code revision and settings when resuming. Use a new output root if either changes.
+For a timing check, use `time` in place of `plan`. This measures one reconstruction epoch and one joint epoch on 5,000 windows. Test 1, 2 and 4 threads separately. Timing results go under `time/threads_<count>/<dataset>/<seed>/<model>`. Use a fresh `--root` for repeat measurements because completed runs are reused. Compare durations and check repeatability before fixing a thread count. Short runs alone cannot establish equivalence over the full training budget.
+
+For the 30 + 50 epoch schedule, use `full` in place of `plan`. Keep the same thread count for all three models and all seeds within a dataset. Run each seed from 42 through 46 separately. Use the same revision, data and settings throughout. The default root is `p2_results/controlled_v1`. Each seed has a shared index directory. Model directories contain the log, history, checkpoint and completion record. The runner refuses to overwrite incomplete or mismatched runs.

@@ -36,6 +36,16 @@ Report ACC, NMI, ARI and purity as mean and sample SD over five seeds per datase
 
 At f7c6f12 all [12 dataset and encoder checks](baseline_datasets.csv) passed on CPU. The 48 updates completed without skips. The largest absolute feature difference was 5.364418029785156e-07. The two sets of printed scores agreed to four decimal places in all cases. These checks cover 129 windows per dataset with seed 42.
 
-Run `python temporal_scmvc/run_baselines.py plan` to print the 60 configurations without training. Use `python temporal_scmvc/run_baselines.py time --dataset har` for the first timing check, then omit the dataset filter to cover all four datasets. Timing uses 5,000 windows, seed 42, one epoch per phase and one PyTorch CPU thread. Estimate each model's five-seed runtime as five times the measured wall time plus five times the cost of 29 additional pretraining and 49 additional joint epochs. Joint time includes evaluation. Warm-up, file caching and sustained CPU load can change these projections.
+## Run one seed
 
-The separate `full` mode runs the planned budgets. Outputs go under `p2_results/controlled_v1/<mode>/<dataset>/<seed>/<model>`. The three model directories link to a shared index directory for the seed. Repeat a command to skip completed runs with matching settings, revision and nonempty output files. Inspect run.log before moving any incomplete run aside. Use a fresh --root for a new experiment series. Keep the same code revision and data throughout a series.
+The archived HAR runs used revision `7727932` with one PyTorch CPU thread. That runner processed all five seeds. The current runner requires a dataset and seed for full training. It runs MLP, TCN and LSTM in sequence, then exits. The default thread count is one.
+
+From the repository root, preview a single seed without starting training.
+
+```bash
+python temporal_scmvc/run_baselines.py plan --dataset mhealth --seed 42 --threads 1
+```
+
+For a timing check, use `time` in place of `plan`. This measures one reconstruction epoch and one joint epoch on 5,000 windows. Test 1, 2 and 4 threads separately. Timing results go under `time/threads_<count>/<dataset>/<seed>/<model>`. Use a fresh `--root` for repeat measurements because completed runs are reused. Compare durations and check repeatability before fixing a thread count. Short runs alone cannot establish equivalence over the full training budget.
+
+For the 30 + 50 epoch schedule, use `full` in place of `plan`. Keep the same thread count for all three models and all seeds within a dataset. Run each seed from 42 through 46 separately. Use the same revision, data and settings throughout. The default root is `p2_results/controlled_v1`. Each seed has a shared index directory. Model directories contain the log, history, checkpoint and completion record. The runner refuses to overwrite incomplete or mismatched runs.

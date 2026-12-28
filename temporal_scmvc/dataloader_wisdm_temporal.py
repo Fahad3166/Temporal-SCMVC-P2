@@ -238,6 +238,7 @@ def load_wisdm_temporal(
     max_samples=1000,
     seed=42,
     sample_strategy="stratified",
+    indices_dir=None,
 ):
     data_root = Path(data_root) if data_root is not None else _default_wisdm_root()
 
@@ -363,7 +364,14 @@ def load_wisdm_temporal(
             "resample_dt_seconds": float(WISDM_TARGET_DT),
             "alignment": "timestamp-resampled to common 20 Hz grid per (subject, activity)",
         },
-        save_dir=str(_default_indices_dir()),
+        max_samples=max_samples,
+        sample_strategy=sample_strategy,
+        selected_view_indices=selected_view_indices,
+        save_dir=str(
+           Path(indices_dir)
+           if indices_dir is not None
+           else _default_indices_dir()
+       ),
     )
 
     print("\nUnique labels after sampling:", np.unique(labels))

@@ -3,9 +3,8 @@
 **Project:** Temporal SCMVC — P2
 **Author:** Fahad Ali Abbasi
 **Supervisor:** Yllka Velaj
-**Status:** All sections (A–E) complete..
-**Last updated:** October 26, 2026
-**Last updated:** _(fill in date)_
+**Status:** Window overlap and subject coverage checked for all four datasets. Baseline starts verified against subject files for MHEALTH and PAMAP2. The seed 42 baseline views matched the source rows for HAR, MHEALTH and PAMAP2. Physical synchronization across WISDM devices remains unverified.
+**Overlap revision:** 26 December 2026
 
 ---
 
@@ -20,10 +19,7 @@ provided by the supervisor before any new modeling work:
 4. Confirm ACC implementation and k-means initialization.
 5. Document parameter counts for TCN and LSTM.
 
-Every claim below is backed by an artifact committed to this repository
-(`p2_results/indices/*.npz`) and by scripts that can be re-run from scratch.
-
----
+Parts A, D and E describe historical runs. Part C distinguishes historical results from the current subject audit. Part B includes the HAR train, MHEALTH, PAMAP2 and four-view WISDM audits for seeds 42–46.
 
 ## Part A — Saved preprocessing indices
 
@@ -34,14 +30,14 @@ For each of the 4 datasets × 3 seeds (0, 1, 2), a `.npz` file is written to
 
 | Key | Type | Meaning |
 |---|---|---|
-| `window_starts` | int64 array | Raw-sample offset where each sampled window begins, in the same units as the raw signal |
+| `window_starts` | int64 array | Dataset-specific position. HAR uses a synthetic row offset. See Part B. |
 | `subject_ids` | int64 array | Subject identifier for each sampled window |
 | `sampled_indices` | int64 array | Positions of the sampled windows in the pre-sampling window pool |
 | `window_length` | int | Samples per window |
 | `stride` | int | Number of samples the window advances between consecutive windows |
 | `extra` | dict | Dataset-specific metadata (view_mode, label_map, resample_hz, etc.) |
 
-Saving these makes the exact preprocessing deterministic: any reviewer can
+These fields identify selections given the same source files, preprocessing and pool order.
 re-run a seed and get byte-identical inputs.
 
 ### A.2 How each loader was modified
@@ -54,7 +50,7 @@ was extended to:
    - MHEALTH: parsed from the log filename (`mHealth_subjectN.log`).
    - PAMAP2: parsed from the protocol filename (`subject10X.dat`).
    - WISDM: taken from the first column of every raw row (already present).
-2. **Record real window start positions** in the raw signal.
+2. **Record window positions** in loader-specific coordinates.
 3. **Preserve subject purity per window** where relevant (MHEALTH, PAMAP2, WISDM):
    no window straddles a subject boundary.
 4. **Call `save_window_indices`** once per `(dataset, seed)` after sampling.
@@ -67,7 +63,7 @@ A shared helper `temporal_scmvc/save_indices.py` writes the `.npz` files.
 
 | Dataset | Raw windows after filtering | Sampled | Sampled % | Subjects in sample | Window length | Stride | Start-position semantics |
 |---|---|---|---|---|---|---|---|
-| HAR | ~10,299 (train + test) | 5,000 | ~48.5% | 21 of 30 | 128 | 128 | raw sample offset = row × 128 |
+| HAR | 7,352 train + 2,947 test | 5,000 | split dependent | 21 sampled | 128 | 64 nominal | synthetic row × 128, not a timestamp |
 | MHEALTH | 13,492 | 5,000 | 37.1% | 10 of 10 | 50 | 25 | raw row index in concatenated stream |
 | PAMAP2 | 77,506 | 5,000 | 6.4% | 9 of 9 | 50 | 25 | raw row index within each `.dat` file |
 | WISDM | 5,755 (post-resample) | 5,000 | 86.9% | 19 of 51+ | 200 | 200 | index on the 20 Hz resampled grid |
@@ -84,7 +80,7 @@ A shared helper `temporal_scmvc/save_indices.py` writes the `.npz` files.
   HAR covers 21/30; WISDM covers 19 subjects because `max_files_per_view=20`
   truncates the alphabetical file list.
 
-### A.4 WISDM synchronization bug found and fixed
+### A.4 WISDM resampling in the historical three-view runs
 
 **Problem.** Initial WISDM alignment used `(subject, activity, window_index)`
 as the key for cross-view alignment. This implicitly assumed row *i* of
@@ -108,7 +104,7 @@ per `(subject, activity)`:
 4. Linear-interpolate each axis (x, y, z) of every view onto this grid.
 5. Extract non-overlapping 200-sample windows (200 × 50 ms = 10 s).
 
-This aligns with the standard WISDM multi-view protocol.
+The grid aligns elapsed time relative to each stream’s first reading. A common physical start time has yet to be verified.
 
 **Impact.** Aligned-window pool changed from 5,846 (row-index alignment) to
 5,755 (timestamp alignment). WISDM ACC at epoch 1 improved modestly and
@@ -120,79 +116,123 @@ consistently across seeds:
 | 1 | 0.2140 | 0.2294 |
 | 2 | 0.2140 | 0.2306 |
 
-The improvement is small in absolute terms but is now methodologically sound.
+These historical scores cannot establish whether the sensors started recording simultaneously.
 
 ---
 
-## Part B — Overlapping windows
+### A.5 Checking sampled views against source rows
 
-### B.1 Definition
+We drew 5,000 windows without replacement from each baseline pool with seed 42. For HAR train we stacked the same rows from all nine signal files. For MHEALTH we counted starts across the concatenated activity-filtered rows. For PAMAP2 we restarted the count in each subject file.
 
-Two windows overlap if they share at least one raw sample. Given `window_length`
-and `stride`:
+The saved sample indices, subject IDs, window starts and labels matched the reconstruction exactly. All 24,510,000 standardized values were finite and agreed with the reference arrays at relative tolerance 1e-5 and absolute tolerance 1e-6. See [counts by dataset](experiments/view_pairing.csv).
 
-```
-overlap_fraction = 1 - stride / window_length
-```
+This checks whether the loaders preserve source row correspondence for this draw. It does not test physical sensor timing, other seeds or the interpolated PAMAP2 condition. The [WISDM timing audit](experiments/wisdm_timing.md) covers the separate phone and watch streams.
 
-### B.2 Verified results
+To reproduce from the repository root, run
 
-Empirically confirmed by `temporal_scmvc/verify_overlap.py`, which reads the
-saved `.npz` files and checks the actual spacing between consecutive
-`window_starts`:
-
-| Dataset | Window length | Stride | Overlap | min_gap | max_gap |
-|---|---|---|---|---|---|
-| HAR | 128 | 128 | 0.0% | 128 | 128 |
-| MHEALTH | 50 | 25 | 50.0% | 25 | 50 |
-| PAMAP2 | 50 | 25 | 50.0% | 25 | 50 |
-| WISDM | 200 | 200 | 0.0% | 200 | 200 |
-
-`min_gap` and `max_gap` are the smallest and largest gaps between consecutive
-sampled window starts within a subject stream. They match the expected stride
-exactly, confirming that:
-
-- HAR and WISDM use non-overlapping windows.
-- MHEALTH and PAMAP2 use 50 % overlapping windows (stride = window_length / 2).
-
-### B.3 Consequence of overlapping windows
-
-For MHEALTH and PAMAP2, adjacent windows share half their samples. This means:
-
-- The **effective independent sample count** is roughly half the window count.
-  5,000 windows ≈ 2,500 independent observations in terms of information content.
-- Adjacent windows are **statistically dependent**; standard i.i.d. assumptions
-  do not strictly hold.
-- Performance metrics from these datasets are **not directly comparable** to
-  those from HAR/WISDM on a per-window basis.
-
-This does **not** invalidate the experiments, but it must be reported in the
-paper's limitations.
-
-### B.4 HAR start-position semantics fix
-
-During Part B, we noticed that HAR was saving `window_starts` as the row index
-into the UCI pre-windowed tensor, while other datasets saved raw-sample offsets.
-The two are not comparable.
-
-The HAR loader now saves:
-
-```
-window_starts[i] = row_index[i] * window_length
+```bash
+python temporal_scmvc/verify_view_pairing.py > /tmp/view_pairing.csv &&
+diff -u docs/experiments/view_pairing.csv /tmp/view_pairing.csv
 ```
 
-so all four datasets use the same semantic (raw-sample offset). HAR's `min_gap`
-and `max_gap` in the verify table are now exact multiples of 128, as expected
-for non-overlapping windows.
+## Part B — Window overlap
+
+### B.1 Nominal overlap and recorded positions
+
+The [HAR source](https://archive.ics.uci.edu/dataset/240/human+activity+recognition+using+smartphones) describes 128 readings per window and 50% overlap. The loader stores row number times 128 as a synthetic offset. The legacy verify_overlap.py uses the stored stride and pools starts across streams. Its HAR value of 0% is an artifact of that encoding. Do not infer raw timing from these offsets.
+
+MHEALTH and PAMAP2 advance 25 rows for a 50-row window in filtered data. WISDM advances 200 rows per 200-row window within each subject/activity grid. These are construction settings. The fraction of selected windows with a matching neighbor requires a separate measurement.
+
+### B.2 HAR train sample audit
+
+Compare the last 64 readings of each original row with the first 64 of its immediate successor across all nine channels within the same subject. Require every value to match under NumPy isclose (rtol 1e-5, atol 1e-8). Keep a pair only when both rows survive random sampling without replacement. Count each endpoint once even when both neighbors match. Neither sampling nor matching requires activity labels.
+
+The local run found 6,752 pairs among 7,352 training rows. Each of five 5,000-row samples covered 21 subjects. Across seeds 42–46, the mean number of retained pairs was 3,119.4. The mean fraction of windows with at least one match was 85.96% (sample SD 0.63 percentage points, range 85.38–86.84%).
+
+[Per-seed counts from the local run](experiments/har_overlap.csv). Reproduce from the repository root with the UCI HAR files installed.
+
+```bash
+python temporal_scmvc/verify_har_overlap.py > /tmp/har_overlap.csv && diff -u docs/experiments/har_overlap.csv /tmp/har_overlap.csv
+```
+
+This diagnostic only detects matching halves in consecutive source rows. Signal agreement alone cannot establish raw timestamps. Shared readings can induce dependence within the sample. This statistic does not estimate effective sample size or establish leakage between splits.
+
+### B.3 MHEALTH and PAMAP2
+
+We sampled 5,000 windows without replacement from each baseline pool for seeds 42–46. Within each subject, we sorted the selected starts and counted pairs separated by 25 rows. Each pair shares 25 of its 50 filtered rows. A window with two overlapping neighbors contributes once to the affected count.
+
+| Dataset | Pool size | Pairs in full pool | Fraction sampled | Affected windows, mean ± sample SD |
+|---|---:|---:|---:|---:|
+| MHEALTH | 13,492 | 13,372 | 37.06% | 59.60% ± 1.10 pp |
+| PAMAP2 | 77,506 | 77,399 | 6.45% | 12.07% ± 0.57 pp |
+
+Every window in each full pool had a neighbor. The smaller sampling fraction on PAMAP2 makes it less likely that both members of a pair survive. All samples represented all ten MHEALTH subjects or all nine PAMAP2 subjects. These offsets refer to rows after activity-zero filtering. They cannot establish uninterrupted time within a window.
+
+[Full pools and per-seed counts](experiments/sampled_overlap.csv) come from the local loader audit. To check them from the repository root, run
+
+```bash
+python temporal_scmvc/verify_sampled_overlap.py > /tmp/sampled_overlap.csv && diff -u docs/experiments/sampled_overlap.csv /tmp/sampled_overlap.csv
+```
+
+### B.4 Four-view WISDM
+
+The local run used 20 files per view for the phone and watch accelerometers and gyroscopes. The loader produced 5,734 windows across 19 subjects and 18 activities. Each view has 200 time steps and three axes per window. The earlier 5,755-window pool in Part A used three views.
+
+Start positions reset for each subject and activity. Within each group we counted intersecting intervals of 200 resampled positions, treating adjacent intervals as disjoint. We found zero overlapping pairs in the full pool and in each random sample of 5,000 windows (seeds 42–46). Every sample retained all 19 subjects. This check covers resampled positions only. It cannot verify cross-device timing or exclude reuse of raw interpolation endpoints.
+
+[Full pool and per-seed counts](experiments/wisdm_overlap.csv) can be checked from the repository root.
+
+```bash
+python temporal_scmvc/verify_wisdm_overlap.py > /tmp/wisdm_overlap.csv && diff -u docs/experiments/wisdm_overlap.csv /tmp/wisdm_overlap.csv
+```
 
 ---
 
-## Part C — Subject leakage analysis
+## Part C — Subject coverage and split integrity
+
+### Controlled runs (seeds 42–46)
+
+The [official HAR partitions](experiments/har_subjects.csv) contain 21 training subjects and nine test subjects with no shared IDs. We sampled only the training partition. The current pipeline evaluates clustering on the same pool used for representation learning, so these results do not measure performance on unseen subjects.
+
+Each random sample of 5,000 windows included every subject in its eligible pool. WISDM uses four views and 20 files per view. The table summarizes the [five samples per dataset](experiments/subject_coverage.csv). The minimum is the range of the smallest subject count across seeds. The maximum share and Gini coefficient are means across seeds. Gini measures inequality in window counts, with zero indicating equal counts.
+
+| Dataset | Subjects retained | Minimum windows | Mean maximum share | Mean Gini |
+|---|---:|---:|---:|---:|
+| HAR train | 21/21 | 173–198 | 5.57% | 0.06039 |
+| MHEALTH | 10/10 | 457–467 | 10.60% | 0.02283 |
+| PAMAP2 baseline | 9/9 | 10–14 | 14.09% | 0.16472 |
+| WISDM | 19/19 | 233–244 | 5.50% | 0.01850 |
+
+PAMAP2 had the highest mean sample Gini. Its eligible pool had a Gini coefficient of 0.16133, compared with a mean of 0.16472 across the five samples. [Subject 109](experiments/pamap2_subject_counts.csv) contributed 254 of 77,506 eligible windows (0.328%). Uniform sampling without replacement gives an expected count of 16.39 per 5,000 windows. The observed counts were 12, 13, 10, 11 and 14 (mean 12). The imbalance was already present after preprocessing. The file-level check below traces this difference back to the original row counts.
+
+```bash
+python temporal_scmvc/verify_subject_coverage.py > /tmp/subject_coverage.csv && diff -u docs/experiments/subject_coverage.csv /tmp/subject_coverage.csv
+python temporal_scmvc/verify_subject_coverage.py --pamap2-counts > /tmp/pamap2_subject_counts.csv && diff -u docs/experiments/pamap2_subject_counts.csv /tmp/pamap2_subject_counts.csv
+```
+
+### Subject boundaries in MHEALTH and PAMAP2
+
+The [per-file counts](experiments/subject_boundaries.csv) come from the baseline loaders. We independently rebuilt eligible 50-row windows with stride 25 within each subject file after removing activity-zero rows. The MHEALTH stride follows the global offset in the concatenated filtered stream. PAMAP2 starts at zero in each file. We compared the full sorted start positions for each subject with the loader metadata.
+
+| Dataset | Files | Source rows | Retained rows | Matching starts | Mismatches |
+|---|---:|---:|---:|---:|---:|
+| MHEALTH | 10 | 1,215,745 | 343,195 | 13,492 | 0 |
+| PAMAP2 baseline | 9 | 2,872,533 | 1,942,872 | 77,506 | 0 |
+
+Subject 109 supplied 8,477 source rows (0.295%), 6,391 retained rows (0.329%) and 254 eligible windows (0.328%). All 254 candidate starts after filtering passed the single-activity check. The small share was already present in the source file. The reason for its size is unknown.
+
+This check covers subject boundaries in filtered rows. It cannot establish continuity in raw time, cross-device synchronization or generalization to new subjects.
+
+```bash
+python temporal_scmvc/verify_subject_boundaries.py > /tmp/subject_boundaries.csv && diff -u docs/experiments/subject_boundaries.csv /tmp/subject_boundaries.csv
+```
+
+### Historical analysis (seeds 0–2)
 
 ### C.1 What "subject leakage" means for clustering
 
 In supervised classification, subject leakage is defined as the same subject appearing
-in both training and test sets. In unsupervised clustering, there is no train/test
+in both training and test sets. In these historical clustering runs, there was no train/test
 split — every window participates in the k-means evaluation. The analogous concern
 is **subject imbalance**: if a small number of subjects contribute most of the
 sampled windows, or if some classes come from only a few subjects, the resulting
@@ -238,7 +278,7 @@ MHEALTH: 10/10. WISDM: minimum 17/19. No subject dominates.
 
 The likely cause: PAMAP2's Protocol files include activities that not all subjects
 performed for the full duration, plus non-uniform session lengths across subjects.
-The imbalance is not introduced by our preprocessing — it comes from the raw data.
+This explanation needs verification against the source recordings and filtered window pools.
 
 **Consequence for results.** PAMAP2 clustering scores (ACC ~0.36–0.40, NMI ~0.29–0.32)
 may partially reflect subject-style clustering rather than pure activity clustering.
@@ -291,6 +331,7 @@ K-means is instantiated with:
 ```python
 KMeans(
     n_clusters=class_num,
+    init="k-means++",
     n_init=10,
     max_iter=300,
     tol=1e-4,
@@ -329,13 +370,18 @@ produced byte-identical logs (diff exit code 0), including the full loss curve
 and final ACC/NMI/ARI/PUR. This confirms that seed propagation, torch
 determinism on MPS, and k-means initialization are all working as intended.
 
-### D.6 Note on gap labels
+### D.6 Generalized runner
 
-`clustering_accuracy` currently assumes labels are contiguous. All four
-datasets use 0-based contiguous class IDs, so this is safe for the current
-experiments. If a future dataset has gap labels, the function should be
-hardened to remap labels via `np.unique(..., return_inverse=True)` before
-constructing the confusion matrix.
+At commit `baeada2`, ACC matched exhaustive one-to-one assignment for 160 synthetic cases, including noncontiguous IDs and unequal class and cluster counts. The implementation remaps both arrays before constructing the count matrix.
+
+The [evaluation audit](experiments/evaluation_audit.csv) used scikit-learn 1.6.1 and PyTorch 2.8.0. With 18 fixed examples and three classes, ACC fell from 1 to 1/3. Both the reported result and the saved checkpoint came from epoch 2 in all ten runs. The two runs per seed gave identical assignments. Training steps were simulated, so this test isolates evaluation and checkpoint selection.
+
+A separate injected failure returned four zeros in that version. The revised evaluator propagates fitting and scoring exceptions and rejects nonfinite inputs and scores. The CSV records successful checks from the original run. At commit `970e3f6`, the Mac rerun with the same package versions reproduced the archived CSV byte for byte. The regression checks confirmed that injected fitting and scoring exceptions reached the caller. The evaluator also rejected identical embeddings, nonfinite features and nonfinite scores. These tests use synthetic data and do not establish training reproducibility.
+
+```bash
+python temporal_scmvc/verify_evaluation.py > /tmp/evaluation_checked.csv &&
+diff -u docs/experiments/evaluation_audit.csv /tmp/evaluation_checked.csv
+```
 
 ## Part E — Parameter counts
 

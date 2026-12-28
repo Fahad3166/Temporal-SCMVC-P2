@@ -1,0 +1,4 @@
+model,steps,pretrain_batches,contrastive_batches
+mlp,128,4,4
+tcn,128,4,4
+lstm,128,4,4

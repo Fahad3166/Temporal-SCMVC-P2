@@ -145,6 +145,7 @@ def load_mhealth_temporal(
     selected_view_indices=None,
     seed=42,
     sample_strategy="stratified",
+    indices_dir=None,
 ):
     data_path = Path(data_path) if data_path is not None else _default_mhealth_path()
 
@@ -201,13 +202,20 @@ def load_mhealth_temporal(
         sampled_indices=indices,
         labels=y_windows,
         window_length=window_size,
+        max_samples=max_samples,
+        sample_strategy=sample_strategy,
+        selected_view_indices=selected_view_indices,
         stride=stride,
         extra={
             "total_windows": total_windows,
             "window_size": window_size,
             "stride": stride,
         },
-        save_dir=str(_default_indices_dir()),
+        save_dir=str(
+           Path(indices_dir)
+           if indices_dir is not None
+           else _default_indices_dir()
+       ),
     )
 
     for i, v in enumerate(views):

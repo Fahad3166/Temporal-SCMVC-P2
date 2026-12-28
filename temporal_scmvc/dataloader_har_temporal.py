@@ -122,6 +122,7 @@ def load_har_temporal(
     max_samples=None,
     seed=42,
     sample_strategy="stratified",
+    indices_dir=None,
 ):
     data_path = Path(data_path) if data_path is not None else _default_har_path()
 
@@ -191,7 +192,15 @@ def load_har_temporal(
         window_length=window_length,
         stride=window_length,
         extra={"view_mode": view_mode, "split": split, "total_windows": total_windows},
-        save_dir=str(_default_indices_dir()),
+        max_samples=max_samples,
+        sample_strategy=sample_strategy,
+        selected_view_indices=selected_view_indices,
+        save_dir=str(
+           Path(indices_dir)
+           if indices_dir is not None
+           else _default_indices_dir()
+
+       ),
     )
 
     dims = [v.shape[2] for v in views]

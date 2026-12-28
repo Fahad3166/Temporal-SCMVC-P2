@@ -110,26 +110,42 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("mode", choices=["plan", "time", "full"], nargs="?", default="plan")
     parser.add_argument("--dataset", choices=list(POOLS))
+    parser.add_argument("--seed", type=int, choices=range(42, 47),
+                        help="Run MLP, TCN and LSTM for one dataset and seed, then exit.")
+    parser.add_argument("--threads", type=int, choices=(1, 2, 4), default=1,
+                        help="PyTorch CPU threads per model (default 1).")
     parser.add_argument("--root", type=Path, default=ROOT / "p2_results" / "controlled_v1")
     args = parser.parse_args()
+    if args.mode == "full" and (args.dataset is None or args.seed is None):
+        parser.error("full requires both --dataset and --seed")
+    if args.seed is not None and args.dataset is None:
+        parser.error("--seed requires --dataset")
+    if args.mode == "time" and args.dataset is None:
+        parser.error("time requires --dataset")
     names = [args.dataset] if args.dataset else list(POOLS)
     timing = args.mode == "time"
-    seeds = [42] if timing else range(42, 47)
+    seeds = [args.seed] if args.seed is not None else range(42, 47)
+    if timing and args.seed is None:
+        seeds = [42]
     writer = csv.writer(sys.stdout, lineterminator="\n")
     if args.mode == "plan":
-        writer.writerow(["dataset", "seed", "model", "samples", "steps", "pre", "joint"])
+        writer.writerow(["dataset", "seed", "model", "samples", "steps", "pre", "joint", "threads"])
     else:
         import torch
-        torch.set_num_threads(1)
+        torch.set_num_threads(args.threads)
+        print(f"PyTorch CPU threads: {torch.get_num_threads()}", file=sys.stderr)
         revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
         writer.writerow(["dataset", "seed", "model", "seconds", "pre_s", "joint_s", "subjects", "classes"])
     estimate = 0.0
     for name, seed, model in product(names, seeds, MODELS):
-        folder = args.root.resolve() / args.mode / name / str(seed) / model
+        base = args.root.resolve() / args.mode
+        if timing:
+            base = base / f"threads_{args.threads}"
+        folder = base / name / str(seed) / model
         cfg = config_for(folder, name, seed, model, timing)
         if args.mode == "plan":
             writer.writerow([name, seed, model, cfg.max_samples, cfg.window_size,
-                             cfg.pre_epochs, cfg.con_epochs])
+                             cfg.pre_epochs, cfg.con_epochs, args.threads])
             continue
         r = execute(cfg, revision)
         writer.writerow([name, seed, model, round(r["seconds"], 3), round(r["pre"], 3),

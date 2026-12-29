@@ -1,0 +1,31 @@
+\begin{table*}[t]
+\centering
+\caption{MHEALTH clustering scores at joint epoch 50. Entries show the mean and sample standard deviation over seeds 42--46.}
+\label{tab:mhealth-controlled}
+\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lcccc}
+\hline
+Encoder & ACC & NMI & ARI & Purity \\
+\hline
+MLP & $0.4744 \pm 0.0189$ & $0.5390 \pm 0.0264$ & $0.3436 \pm 0.0220$ & $0.5108 \pm 0.0222$ \\
+TCN & $0.4622 \pm 0.0215$ & $0.5389 \pm 0.0212$ & $0.3517 \pm 0.0225$ & $0.4961 \pm 0.0187$ \\
+LSTM & $0.5744 \pm 0.0182$ & $0.6611 \pm 0.0143$ & $0.4654 \pm 0.0219$ & $0.6033 \pm 0.0140$ \\
+\hline
+\end{tabular}
+\end{table*}
+
+\paragraph{Controlled comparison on MHEALTH.}
+For each seed, we drew 5,000 of the 13,492 windows uniformly without
+replacement. All three encoders used the same draw, covering all ten
+participants and twelve activities. We evaluated clustering on these
+windows after 30 reconstruction epochs and 50 joint training epochs.
+
+As on HAR, the LSTM achieved the highest score on all four metrics
+for every seed (Table~\ref{tab:mhealth-controlled}). Its paired ACC
+advantage averaged $10.01 \pm 1.83$ percentage points over the MLP
+and $11.22 \pm 3.62$ over the TCN. The TCN exceeded the MLP in ACC
+on three draws, but larger losses on the other two left its mean ACC
+1.21 percentage points lower. These comparisons describe clustering
+within the sampled windows. They leave open whether signal persistence
+explains the LSTM advantage or whether it extends to unseen participants.

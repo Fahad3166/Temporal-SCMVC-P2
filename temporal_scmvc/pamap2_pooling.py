@@ -29,6 +29,10 @@ KEYS = ("acc", "nmi", "ari", "pur")
 
 def pool(x, mode):
     """x has shape (batch, time, channels). Both halves have equal size."""
+    if mode == "pyramid":
+        if x.size(1) % 2:
+            raise ValueError("Expected even steps")
+        return torch.cat([pool(part, "global") for part in (x, *x.chunk(2, 1))], 1)
     if mode == "global":
         return torch.cat((x.mean(1), x.max(1).values), 1)
     if mode not in ("halves", "sorted") or x.size(1) % 2:
@@ -45,6 +49,15 @@ class SplitEncoder(nn.Module):
         self.family, self.mode = family, mode
         setattr(self, family, getattr(encoder, family))
         self.projection = encoder.projection
+        if mode == "pyramid":
+            old = self.projection[0]
+            # Start with exactly the global pathway and let local weights learn.
+            with torch.random.fork_rng(devices=[]), torch.no_grad():
+                wider = nn.Linear(3 * old.in_features, old.out_features)
+                wider.weight.zero_()
+                wider.weight[:, :old.in_features].copy_(old.weight)
+                wider.bias.copy_(old.bias)
+                self.projection[0] = wider
 
     def forward(self, x):
         if self.family == "lstm":
@@ -58,7 +71,7 @@ class SplitEncoder(nn.Module):
 def build(cfg, dims, family, mode):
     setup_seed(cfg.seed)
     model = ControlledSCMVC(family, cfg.window_size, dims, cfg.feature_dim, cfg.high_feature_dim)
-    if mode in ("halves", "sorted"):
+    if mode in ("halves", "sorted", "pyramid"):
         model.encoders = nn.ModuleList(SplitEncoder(e, family, mode) for e in model.encoders)
     return model
 
@@ -107,7 +120,9 @@ def run(cfg, ds, dims, classes, folder, identity):
     if json.loads(protocol.read_text()) != identity:
         raise RuntimeError("Protocol or data changed")
     rows = []
-    for family, mode in CASES:
+    pyramid = identity.get("study") == "tcn_pyramid"
+    cases = [("tcn", "global"), ("tcn", "pyramid")] if pyramid else CASES
+    for family, mode in cases:
         dest = folder / (family + "_" + mode)
         if not dest.exists():
             print("Training", dest.name, flush=True)
@@ -123,7 +138,9 @@ def run(cfg, ds, dims, classes, folder, identity):
                 or not (dest / "final.pth").stat().st_size):
             raise RuntimeError(dest)
         rows.append(r)
-    for family in ("lstm", "tcn"):
+    if pyramid and rows[1]["parameters"] <= rows[0]["parameters"]:
+        raise RuntimeError("Missing local projection weights")
+    for family in (() if pyramid else ("lstm", "tcn")):
         if len({r["parameters"] for r in rows if r["family"] == family}) != 1:
             raise RuntimeError("Parameter counts changed")
     with (folder / "results.tmp").open("w", newline="") as stream:
@@ -138,9 +155,12 @@ def run(cfg, ds, dims, classes, folder, identity):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--seed", type=int, required=True, choices=[42, 43, 44])
+    parser.add_argument("--tcn-pyramid", action="store_true",
+                        help="Run only global and two-level pyramid TCNs")
     args = parser.parse_args()
     torch.set_num_threads(1)
-    out = ROOT / "p2_results" / "pamap2_pooling_1000" / str(args.seed)
+    study = "pamap2_tcn_pyramid_1000" if args.tcn_pyramid else "pamap2_pooling_1000"
+    out = ROOT / "p2_results" / study / str(args.seed)
     out.mkdir(parents=True, exist_ok=True)
     cfg = ExperimentConfig(dataset="pamap2", condition="baseline", seed=args.seed,
         architecture="mlp", max_samples=1000, sample_strategy="random", batch_size=64,
@@ -165,6 +185,8 @@ def main():
         revision=subprocess.check_output(["git","rev-parse","HEAD"], cwd=ROOT, text=True).strip(),
         python=platform.python_version(), torch=str(torch.__version__), numpy=np.__version__,
         sklearn=sklearn.__version__)
+    if args.tcn_pyramid:
+        identity["study"] = "tcn_pyramid"
     run(cfg, ds, dims, classes, out, identity)
 
 

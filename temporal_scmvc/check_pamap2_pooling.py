@@ -41,13 +41,29 @@ def check():
                 for enc in model.encoders:
                     assert any(p.grad is not None and p.grad.abs().sum() > 0
                                for p in getattr(enc, family).parameters())
+        assert pool(x, "pyramid").tolist() == [[24.5, 49., 12., 24., 37., 49.]]
+        global_model = build(cfg, dims, "tcn", "global").eval()
+        pyramid = build(cfg, dims, "tcn", "pyramid").eval()
+        torch.testing.assert_close(global_model(xs)[-1], pyramid(xs)[-1])
+        pyramid(xs)[-1][:, 0].sum().backward()
+        for enc in pyramid.encoders:
+            w = enc.projection[0].weight
+            assert w.grad[:, w.size(1)//3:].abs().sum() > 0
+        with TemporaryDirectory() as second:
+            pair = (cfg, ds, dims, 12, Path(second), {"study": "tcn_pyramid"})
+            run(*pair)
+            output = Path(second) / "complete.json"
+            original = output.read_text()
+            assert [r["pooling"] for r in json.loads(original)] == ["global", "pyramid"]
+            run(*pair)
+            assert output.read_text() == original
         args = (cfg, ds, dims, 12, folder, {"synthetic": True})
         run(*args)
         rows = json.loads((folder / "complete.json").read_text())
         assert len(rows) == 7
         run(*args)
         assert rows == json.loads((folder / "complete.json").read_text())
-    print("PASS: pooling, initialization, gradients, seven short runs and reuse")
+    print("PASS: pooling, initialization, gradients, pyramid pair, seven original short runs and reuse")
 
 
 if __name__ == "__main__":

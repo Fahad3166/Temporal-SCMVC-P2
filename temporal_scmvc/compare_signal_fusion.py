@@ -71,12 +71,13 @@ def check_indices(saved, current):
             np.testing.assert_array_equal(a[key], b[key], err_msg=key)
 
 
-def compare(dataset, seed, pilot, root, tmp):
+def prepare(dataset, seed, pilot, root, tmp):
     if pilot and dataset != "har":
         raise ValueError("Only HAR has saved 1000-window order pilot checkpoints")
     n, epoch = (1000, 15) if pilot else (5000, 50)
     cfg = ExperimentConfig(dataset=dataset, architecture="mlp", condition="baseline",
                            seed=seed, max_samples=n, sample_strategy="random", batch_size=64,
+                           wisdm_max_files_per_view=20,
                            pre_epochs=10 if pilot else 30, con_epochs=epoch,
                            output_dir=tmp, checkpoint_dir=tmp)
     ds, dims, count, size, classes = load_temporal_data(cfg)
@@ -108,6 +109,12 @@ def compare(dataset, seed, pilot, root, tmp):
             raise ValueError("Wrong checkpoint epoch")
         check_indices(saved, current)
         records[kind] = path, final
+    return cfg, ds, dims, classes, records
+
+
+def compare(dataset, seed, pilot, root, tmp):
+    cfg, ds, dims, classes, records = prepare(dataset, seed, pilot, root, tmp)
+    n, epoch = cfg.max_samples, cfg.con_epochs
     start = perf_counter()
     s = summaries(ds.views)
     predictions = {"signals": cluster(s, classes, seed)}

@@ -60,7 +60,7 @@ def select(h, s, classes, seed):
     return max(WEIGHTS, key=lambda a: np.mean(scores[a])), scores
 
 
-def evaluate(dataset, seed, pilot, root, tmp):
+def evaluate(dataset, seed, pilot, root, tmp, pools):
     cfg, ds, dims, classes, records = prepare(dataset, seed, pilot, root, tmp)
     start = perf_counter()
     s = summaries(ds.views)
@@ -68,6 +68,8 @@ def evaluate(dataset, seed, pilot, root, tmp):
     chosen, scores = select(h, s, classes, seed)
     seconds = perf_counter() - start
     predictions = {a: cluster(mix(h, s, a), classes, seed) for a in WEIGHTS}
+    # Restore the baseline numerical environment after fusion predictions.
+    pools.restore_original_limits()
     mlp = embed("mlp", cfg, dims, ds.views, records["mlp"][0])
     baseline = cluster(mlp, classes, seed)
     y = np.array([int(ds[i][1]) for i in range(len(ds))])
@@ -100,8 +102,8 @@ def main():
     root = (base / "har_order_1000" if pilot else
             base / "controlled_v1" / "full" / args.dataset) / str(args.seed)
     torch.set_num_threads(1)
-    with tempfile.TemporaryDirectory() as tmp, threadpool_limits(limits=1):
-        evaluate(args.dataset, args.seed, pilot, root, Path(tmp))
+    with tempfile.TemporaryDirectory() as tmp, threadpool_limits(limits=1) as pools:
+        evaluate(args.dataset, args.seed, pilot, root, Path(tmp), pools)
 
 
 if __name__ == "__main__":

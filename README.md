@@ -87,3 +87,7 @@ Read the row with **alpha = 0.5** for equal fusion, regardless of the selected c
 - [Data and evaluation audit](docs/P2_DATA_AUDIT.md)
 - [Signal summaries](docs/experiments/signal_fusion.md) and [stability selection](docs/experiments/adaptive_fusion.md)
 - [Separate PAMAP2 preprocessing study](docs/experiments/PAMAP2_Experiment_B_Protocol.md)
+
+## Earlier work
+
+The [P1 comparison](P1_CONTROLLED_RESULTS.md), P1 report, `p1_results/`, `logs_har_full.txt` and HAR logs under `p2_results/full_runs/` provide historical context. The archived indices for seeds 0–2 belong to earlier runs. For the P2 comparison use seeds 42–46 and the linked tables above. The controlled runner imports the original root-level `network.py`, so keep the repository layout intact.

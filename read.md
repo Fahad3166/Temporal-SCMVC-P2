@@ -1,5 +1,5 @@
-# Run Guide
+# Run guide
 
-The cleaned GitHub-ready run guide is now in [README.md](README.md).
+Start with the [P2 instructions and results](README.md). The [paired fusion CSV](docs/experiments/fusion/P2_paired_fusion.csv) and [verification script](docs/experiments/fusion/verify_pairs.py) cover seeds 42 through 46.
 
-The controlled repeated-seed comparison table is in [P2_CONTROLLED_RESULTS.md](P2_CONTROLLED_RESULTS.md), with the machine-readable summary in [p2_results/controlled_summary.csv](p2_results/controlled_summary.csv).
+The [P1 comparison](P1_CONTROLLED_RESULTS.md) and [earlier run guide](temporal_scmvc/read.md) document previous work. Keep the HAR logs for seeds 0 through 2 separate from the P2 analysis.

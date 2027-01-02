@@ -30,6 +30,16 @@ runs/
 .DS_Store
 .vscode/
 
-# Keep audit index artifacts
-!p2_results/indices/
-!p2_results/indices/*.npz
+# Local correspondence and environment settings
+/docs/emails/
+.env
+.env.local
+
+# Generated experiments. Existing tracked audit files stay versioned.
+/logs_*_routed.txt
+/p2_results/archive/
+/p2_results/controlled_v1/
+/p2_results/har_order_1000/
+/p2_results/histories/
+/p2_results/indices/*.npz
+/temporal_scmvc/p2_results/

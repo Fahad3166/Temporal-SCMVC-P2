@@ -1,0 +1,7 @@
+# Controlled SCMVC baselines and fusion, Python 3.9.25
+torch==2.8.0
+numpy==2.0.1
+scipy==1.13.1
+scikit-learn==1.6.1
+# Direct dependency for replay and stability checks
+threadpoolctl>=3.1,<4

@@ -1,0 +1,33 @@
+\begin{table*}[t]
+\centering
+\caption{PAMAP2 clustering scores at joint epoch 50. Entries show the mean and sample standard deviation over seeds 42--46.}
+\label{tab:pamap2-controlled}
+\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lcccc}
+\hline
+Encoder & ACC & NMI & ARI & Purity \\
+\hline
+MLP & $0.4933 \pm 0.0145$ & $0.4907 \pm 0.0140$ & $0.3552 \pm 0.0158$ & $0.5386 \pm 0.0176$ \\
+TCN & $0.4306 \pm 0.0238$ & $0.4225 \pm 0.0165$ & $0.3070 \pm 0.0163$ & $0.4596 \pm 0.0206$ \\
+LSTM & $0.4356 \pm 0.0114$ & $0.4347 \pm 0.0090$ & $0.3175 \pm 0.0091$ & $0.4771 \pm 0.0153$ \\
+\hline
+\end{tabular}
+\end{table*}
+
+\paragraph{Controlled comparison on PAMAP2.}
+For each seed, all three encoders used the same 5,000 windows
+drawn from 77,506 eligible windows under baseline heart-rate preprocessing.
+Each draw covered all nine participants and twelve activities.
+The MLP led on all four metrics in every draw
+(Table~\ref{tab:pamap2-controlled}). Its paired ACC advantage averaged
+$6.28 \pm 2.78$ percentage points over the TCN and
+$5.77 \pm 1.68$ over the LSTM. Across five runs per encoder on the
+same MacBook Air with one PyTorch CPU thread, the MLP took 0.37 hours,
+the TCN 15.11 hours, and the LSTM 1.33 hours.
+
+The LSTM led on HAR and MHEALTH, whereas the MLP led on PAMAP2.
+MHEALTH and PAMAP2 both used 50-step windows, so the number of time
+steps alone cannot explain this change in ranking. These comparisons
+measure clustering on the sampled windows. They leave open how pooling
+affects the ranking and how well the encoders generalize to new participants.
